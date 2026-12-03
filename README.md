@@ -1,0 +1,399 @@
+<div align="center">
+
+# Password Policy
+
+*A framework-agnostic password policy for PHP, following NIST SP 800-63B rev 4.*
+
+[![PHP 8.2+](https://img.shields.io/badge/PHP-8.2%2B-777BB4?style=flat-square&logo=php&logoColor=white)](composer.json)
+[![NIST SP 800-63B rev 4](https://img.shields.io/badge/NIST-SP%20800--63B%20rev%204-0B3D91?style=flat-square)](https://pages.nist.gov/800-63-4/sp800-63b.html)
+[![Tested with Pest](https://img.shields.io/badge/tested%20with-Pest-F472B6?style=flat-square)](https://pestphp.com)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
+
+[Features](#features) • [Installation](#installation) • [Usage](#usage) • [Settings](#settings) • [Violation codes](#violation-codes) • [Extending](#extending)
+
+</div>
+
+Checks a password against the rules NIST recommends today: **length**, a **blocklist**, **words tied to the user**, **password history** and **known breaches**. It does not demand "one uppercase, one digit, one symbol": NIST asks verifiers not to, because those rules make passwords harder to remember without making them much harder to guess.
+
+The package only answers *"is this password acceptable, and if not, why?"*. Hashing, storage and history stay in your app.
+
+> [!NOTE]
+> Work in progress: not released on Packagist yet.
+
+## Features
+
+- **NIST defaults**: 15 to 128 characters, no composition rules, and a guard that refuses to run without the blocklist screening NIST requires.
+- **Whole-password blocklist** from a file, an array or your own storage, with leet speak awareness (`p@ssw0rd` counts as `password`).
+- **User-specific words**: rejects a password that *is* the user's name, email or company, with an opt-in stricter mode that looks inside the password.
+- **Password history** checked against your stored hashes, bcrypt or Argon2.
+- **Have I Been Pwned** check over any PSR-18 client, without the password ever leaving your server.
+- **Quick and slow rules**: a too-short password never reaches the network, and `checkQuick()` gives feedback while the user types.
+- **Unicode-aware**: lengths in characters after NFC as NIST asks, look-alike spellings caught in comparisons, and a byte limit for bcrypt.
+- **Messages in English and Arabic**, easy to override or extend.
+- **Immutable and strict**: every setting returns a new policy, and a typo in a config array throws instead of being ignored.
+- **No framework required**: plain PHP 8.2+, with a Laravel bridge planned.
+
+## Installation
+
+```bash
+composer require compertme/password-policy
+```
+
+Requires PHP 8.2 or newer with `mbstring`. Unicode normalization uses the `intl` extension when it is installed, and [symfony/polyfill-intl-normalizer](https://github.com/symfony/polyfill-intl-normalizer) otherwise, so it works everywhere.
+
+## Usage
+
+### Quick start
+
+```php
+use CompertMe\PasswordPolicy\Blocklists\FileBlocklist;
+use CompertMe\PasswordPolicy\PasswordPolicy;
+
+$policy = PasswordPolicy::recommended()
+    ->withBlocklist(new FileBlocklist('/path/to/blocklist.txt'))
+    ->withHashAlgorithm(PASSWORD_DEFAULT);   // the algorithm you hash with
+
+$policy->warmUp();   // at boot: loads the lists and throws now rather than on the first password
+
+$result = $policy->check($password);
+
+if ($result->failed()) {
+    $result->codes(); // ['too_short']
+}
+```
+
+> [!IMPORTANT]
+> NIST requires comparing new passwords with a blocklist of common, expected or compromised values, and this package can't ship that list for you. Until the policy has a [blocklist](#blocklists) or a [breach check](#breach-check-have-i-been-pwned), `check()` throws `InvalidConfiguration`. To run without one, for example in tests that focus on other rules, say so explicitly with `withoutScreening()`.
+
+If every login with this password also needs a second factor (MFA), NIST allows 8 characters instead of 15:
+
+```php
+$policy = PasswordPolicy::recommendedWithMfa();   // minimum 8
+```
+
+Build the policy once and share it. Every setting method returns a **new** policy:
+
+```php
+$users  = PasswordPolicy::recommended()->withBlocklist($blocklist);
+$admins = $users->withMinLength(20);   // $users still asks for 15
+
+$users->minLength();                   // 15, e.g. for an "at least 15 characters" hint
+```
+
+### Words and hashes from the user
+
+Pass a `UserContext` to reject passwords built from the user's own details, and to reject their current or recent passwords:
+
+```php
+use CompertMe\PasswordPolicy\UserContext;
+
+$context = new UserContext(
+    words: [$user->name, $user->email, 'Acme Widgets'],
+    hashes: [$user->password_hash, ...$recentHashes], // current hash first
+);
+
+$policy->check($password, $context);
+```
+
+**Words.** Each value is split into words on anything that isn't a letter or a digit, and words under 4 characters are dropped: `Mona Hassan` and `mona@example.com` give `mona`, `hassan` and `example`. By default, as NIST asks, the **whole** password is compared with each whole value and each word, ignoring case, spaces and punctuation:
+
+| Password | Default | With `withContextSubstrings()` |
+| --- | --- | --- |
+| `Mona Hassan`, `mona.hassan`, `h4ssan` | rejected | rejected |
+| `mona.k.hassan`, the part of `mona.k.hassan@example.com` before the @ | rejected | rejected |
+| `hassan mona`, `hassanmona`: a value's words in another order (values of 2 to 4 words) | rejected | rejected |
+| `mona2026xyz` | accepted | rejected |
+| `mona walks along the river` | accepted | rejected |
+| `example sentences make long passwords` | accepted | rejected |
+
+The table shows the user-word rule alone; a short password such as `mona2026xyz` is of course also `too_short` at the default 15 characters. The substring mode rejects everything the default rejects, and more. It is stricter than NIST and can reject good passphrases, as the last row shows.
+
+**Words for every user**, such as your service's name, product names or the company running it, are set once on the policy instead of in every `UserContext`:
+
+```php
+$policy = $policy->withContextWords([config('app.name'), 'Acme Widgets']);
+```
+
+They are matched like user words: `Acme Widgets` and `acme-widgets` are rejected by default, `acmewidgets2026` only with `withContextSubstrings()`. Prefer names to generic words such as `password` or `portal`, which in substring mode would reject good passphrases. OWASP ASVS 5.0 (6.1.2) asks you to document this list.
+
+**Hashes** are compared with `password_verify()`. Spaces around a hash are trimmed (a `CHAR` column pads them) and blank ones skipped. Of the rest, only the first 10 are checked (current first, then the most recent), since each costs a slow hash, up to three for a password with accents (as typed, NFC and NFD); change it with `withHistoryLimit()`. Pass only hashes your app made: `password_verify()` also accepts old `crypt()` formats such as DES, which ignore everything after 8 characters.
+
+Both are optional, and nulls or empty strings are skipped. Anything other than text, `Stringable` or null throws `InvalidConfiguration`. Words that aren't valid UTF-8 (a Latin-1 database column, say) are read as Windows-1252, and each word value is cut at 1,024 bytes so a huge profile field can't slow checks down.
+
+### Blocklists
+
+The **whole** password is compared, never a part of it: `password` is rejected, while `my password is a long sentence` is not.
+
+```php
+use CompertMe\PasswordPolicy\Blocklists\FileBlocklist;
+use CompertMe\PasswordPolicy\Blocklists\InMemoryBlocklist;
+
+// One password per line
+$policy = $policy->withBlocklist(new FileBlocklist('/path/to/blocklist.txt'));
+
+// Or from an array
+$policy = $policy->withBlocklist(new InMemoryBlocklist(['acmewidgets2026', 'welcome to acme']));
+
+// Or several at once: a password on any of them is rejected
+$policy = $policy->withBlocklist(
+    new FileBlocklist('/path/to/breached.txt'),
+    new InMemoryBlocklist(['acmewidgets2026', 'welcome to acme']),
+);
+```
+
+Each `withBlocklist()` call replaces the lists set before, so pass them all in one call. Spaces around the password are also tried without, so ` password ` is caught by `password`; hashing still sees every space, and the minimum length doesn't count them.
+
+`FileBlocklist` reads the file once per object, on the first lookup or `count()`, and keeps every entry (duplicates after folding count once). Expect tens of milliseconds and about 9 MB for a 100,000-line list of Latin text, and more for other scripts, with the `intl` extension; load it once per process where you can.
+
+> [!IMPORTANT]
+> An empty list never counts as a screen. A missing or empty file throws `InvalidConfiguration` as soon as the `FileBlocklist` is built, a file of only blank lines on its first use, and `new InMemoryBlocklist([])` straight away.
+
+> [!NOTE]
+> No list is bundled yet. Bring your own, and check its licence. Most public lists hold few passwords of 15 characters or more, so add the long, predictable ones your users might try, whole: `111111111111111`, `qwertyqwertyqwerty`, `passwordpassword`. The [breach check](#breach-check-have-i-been-pwned) catches most of them too.
+
+With `recommendedWithMfa()` (8 characters), season-and-year passwords become possible. If you want to refuse them, generate the entries yourself:
+
+```php
+$entries = [];
+foreach (range(date('Y') - 5, date('Y') + 1) as $year) {
+    foreach (['spring', 'summer', 'autumn', 'fall', 'winter'] as $season) {
+        array_push($entries, $season.$year, $year.$season, $season.substr($year, 2));
+    }
+}
+$policy = $policy->withBlocklist($breached, new InMemoryBlocklist($entries));
+```
+
+Whole-password matching catches `Summer2026` but not `Summer2026!`; the breach check covers the common variants.
+
+### Breach check (Have I Been Pwned)
+
+```php
+use CompertMe\PasswordPolicy\BreachCheckers\HaveIBeenPwned;
+use CompertMe\PasswordPolicy\OnUnavailable;
+
+$hibp = new HaveIBeenPwned(
+    new GuzzleHttp\Client(['timeout' => 2]),
+    new GuzzleHttp\Psr7\HttpFactory(),
+);
+
+$policy = $policy->withBreachCheck($hibp, OnUnavailable::Reject);
+```
+
+Only the first 5 characters of the password's SHA-1 hash are sent, with padding requested, so neither the password nor the response size gives anything away ([k-anonymity](https://haveibeenpwned.com/API/v3#PwnedPasswords)). The NFC form is looked up, the one you hash. Any PSR-18 client works.
+
+> [!TIP]
+> Set a short timeout on your HTTP client. PSR-18 has no timeout setting of its own, and a password form shouldn't hang on a slow API.
+
+**When the API can't answer** (down, timed out, or sending anything that isn't a real range response, such as a proxy error page), your choice decides, and you must make it:
+
+- `OnUnavailable::Reject` refuses the password with its own code, so you can say "try again in a moment".
+- `OnUnavailable::Allow` means the breach check doesn't reject it; your other rules still run. If the breach check is your only screen, those passwords are then not screened at all.
+
+From a config value: `OnUnavailable::from('reject')` (PHP throws `ValueError` for anything other than `'allow'` or `'reject'`). To reject only passwords seen several times, pass `minOccurrences: 3`.
+
+History and the breach check are **slow rules**: they run only after every quick rule has passed.
+
+### Checking while the user types
+
+```php
+$policy->checkQuick($password, $context);
+```
+
+Runs only the quick rules: length, blocklist, user words and your own `withRule()` rules. It skips history, the breach check and `withSlowRule()` rules.
+
+> [!IMPORTANT]
+> Passing `checkQuick()` is not final. Call `check()` when the form is submitted. And keep your own quick rules cheap: they run on every call.
+
+### Unicode and hashing
+
+Lengths are counted in characters after NFC normalization, as NIST asks, so `é` counts as one character whether it was typed as one code point or as `e` plus an accent. Invisible characters (zero-width spaces, direction marks) and spaces at either end don't count toward the minimum, so padding never makes a short password long enough.
+
+The blocklist and user words are compared in a looser form, so the spellings people treat as the same are caught:
+
+- case and compatibility forms: `PASSWORD`, fullwidth `ｐａｓｓｗｏｒｄ`, `ﬁ`, `Straße`/`strasse`
+- accents and marks: `José`/`jose`, Arabic with or without tashkeel, `أحمد`/`احمد`
+- letters people swap: Arabic `ى`/`ي`, `ة`/`ه`, tatweel; Turkish `ı`/`i`
+- invisible characters: a zero-width space or a right-to-left mark pasted inside
+- digits: Arabic-Indic `١٢٣` and Persian `۱۲۳` as `123`
+
+Look-alikes from other scripts (a Cyrillic `а` in `pаssword`) are not folded.
+
+NIST also asks you to hash the NFC form, so that every spelling of the same password is hashed from the same text. Use the same policy settings at sign-up and at login, and check the input at login too, since login never runs the policy:
+
+```php
+// Sign-up or password change
+$result = $policy->check($password, $context);
+if ($result->failed()) {
+    return $result->codes();
+}
+$hash = password_hash(PasswordPolicy::normalize($password), PASSWORD_DEFAULT);
+
+// Login: refuse what sign-up could never have accepted, then verify
+if (! $policy->acceptsLoginInput($password)) {
+    return false;
+}
+$ok = password_verify(PasswordPolicy::normalize($password), $hash);
+```
+
+`acceptsLoginInput()` refuses empty input, broken UTF-8, NUL, and anything over the maximum length or the byte limit, with the same settings as sign-up. It doesn't check the minimum, so users whose password predates a longer minimum can still log in. Without it, on bcrypt, a password that shares the first 72 bytes of the real one would log in.
+
+> [!CAUTION]
+> Normalize everywhere or nowhere. Hashing the normalized form but verifying the raw one, or the other way round, locks out users whose passwords contain accents. The history check tries the typed, NFC and NFD forms, so it finds a reuse whether the hashed password was fully composed or fully decomposed. A password typed half one way and half the other, and hashed raw, can be missed.
+
+> [!NOTE]
+> On a server without `intl`, the polyfill's Unicode data is a little older, and a few rare sequences (some Hangul and newer Arabic-script marks) normalize differently. Use the same setup on every server that hashes or verifies, and prefer `intl`.
+
+### Messages in English and Arabic
+
+```php
+use CompertMe\PasswordPolicy\Messages;
+
+Messages::for('en')->all($result);
+// ["The password must be at least 15 characters long. Spaces at the start or end don't count."]
+
+Messages::for('ar')->all($result);
+// ['يجب ألا يقل عدد أحرف كلمة المرور عن 15. لا تُحتسب المسافات في أولها أو آخرها.']
+```
+
+Regional locales fall back to their language (`ar_EG` uses `ar`). Override or add sentences with `:name` placeholders for a violation's params:
+
+```php
+Messages::for('en')->withOverrides([
+    'too_short'    => 'Use :min characters or more.',
+    'company_name' => 'Leave the company name out.',
+]);
+```
+
+For another language, use `Messages::from([...])` with a `'*'` entry, used for any code without its own sentence.
+
+> [!TIP]
+> Already using your framework's translator? Skip this class and translate `$result->codes()` yourself.
+
+## Settings
+
+| Method | Default | What it does |
+| --- | --- | --- |
+| `withMinLength(int)` | 15 | Fewest characters. NIST: 15 when the password is the only factor, 8 with MFA. |
+| `withMaxLength(int)` | 128 | Most characters, to stop huge input. NIST asks you to allow at least 64. |
+| `withHashAlgorithm(?string)` | none | Sets the byte limit your hash algorithm needs. See the warning below. |
+| `withMaxBytes(int)` / `withoutMaxBytes()` | none | Sets the byte limit yourself. |
+| `withLeetSpeak(?array $map)` / `withoutLeetSpeak()` | on | Also read `p@ssw0rd` as `password` for the blocklist and user words. Pass `['%' => 'y', …]` to use your own swaps. |
+| `withHistory()` / `withoutHistory()` | on | Reject passwords matching the hashes in `UserContext`. |
+| `withHistoryLimit(int)` | 10 | Check at most this many hashes. |
+| `withContextWords(iterable)` | none | Words checked for every user, such as your service's name. |
+| `withContextMinWordLength(int)` | 4 | Ignore user words shorter than this (whole values always count). |
+| `withContextSubstrings()` / `withoutContextSubstrings()` | off | Also reject a user word found *inside* the password. |
+| `withBlocklist(Blocklist, Blocklist ...)` / `withoutBlocklist()` | none | See [Blocklists](#blocklists). |
+| `withBreachCheck(BreachChecker, OnUnavailable, int = 1)` / `withoutBreachCheck()` | none | See [Breach check](#breach-check-have-i-been-pwned). |
+| `withoutScreening()` | off | Allow checking with no blocklist and no breach check. Not NIST; meant for tests. |
+| `withHashVerifier(HashVerifier)` | `password_verify()` | Use your framework's hasher for history. |
+| `withRule(Rule)` / `withSlowRule(Rule)` | none | Add your own rule. See [Extending](#extending). |
+
+Read the limits back with `minLength()`, `maxLength()` and `maxBytes()`. `assertReady()` checks the configuration cheaply (every check calls it); `warmUp()` does that and also loads every blocklist, so call it once at boot.
+
+### From a config array
+
+```php
+$policy = PasswordPolicy::fromArray([
+    'min_length' => 15,
+    'max_length' => 128,
+    'hash_algorithm' => 'bcrypt',      // or 'argon2id'; sets max_bytes for you
+    'max_bytes' => null,               // a number overrides hash_algorithm's limit; null leaves it
+    'leet_speak' => true,
+    'history' => true,
+    'history_limit' => 10,
+    'context_words' => ['Acme Widgets'],
+    'context_min_word_length' => 4,
+    'context_substrings' => false,
+])
+    ->withBlocklist($blocklist)
+    ->withBreachCheck($hibp, OnUnavailable::from($config['on_unavailable']));
+```
+
+Every key is optional and keeps its `recommended()` value when missing. Since environment variables arrive as strings, numbers may be written as `"15"` and flags as `"true"`, `"false"`, `"1"` or `"0"` in any case, or as the integers `1` and `0`; surrounding spaces are ignored, and leading zeros (`"015"`) are refused rather than guessed at. The array holds settings only; objects such as the blocklist and the breach checker are added with the methods above.
+
+> [!NOTE]
+> An unknown key or a wrong type throws `InvalidConfiguration` naming the key, so a typo such as `min_lenght` never goes unnoticed.
+
+## Violation codes
+
+| Code | When | Params |
+| --- | --- | --- |
+| `invalid_encoding` | Not valid UTF-8 (reported alone) | none |
+| `nul_character` | Contains the NUL character (reported alone) | none |
+| `too_long` | More characters than the maximum, or far more bytes than that many characters could take (reported alone) | `max` |
+| `too_many_bytes` | More bytes than the byte limit, as typed or after NFC (reported alone) | `max` |
+| `too_short` | Fewer visible characters than the minimum (outer spaces and invisible characters don't count) | `min` |
+| `blocklisted` | On the blocklist | none |
+| `context_word` | Built from the user's words or the app-wide words | none |
+| `recently_used` | Matches a hash in `UserContext` | none |
+| `breached` | Found in known breaches at least `minOccurrences` times | `times` |
+| `breach_check_unavailable` | Breach API down or its answer unreadable, with `OnUnavailable::Reject` | none |
+
+Input that is broken, oversized or contains NUL is reported on its own, before any other rule touches it. Otherwise the quick rules report every problem at once, so the user sees "too short" and "too close to your name" together.
+
+```php
+$result->passed();               // bool
+$result->codes();                // ['too_short', 'context_word']
+$result->has('context_word');    // true
+$result->violations();           // Violation objects, with params
+json_encode($result);            // {"passed":false,"violations":[{"code":"too_short","params":{"min":15}}]}
+```
+
+## Extending
+
+Implement `Rule` and return `null` when the password is fine, or a `Violation`. The rule also gets the `UserContext`:
+
+```php
+use CompertMe\PasswordPolicy\Rule;
+use CompertMe\PasswordPolicy\UserContext;
+use CompertMe\PasswordPolicy\Violation;
+
+final class NoCompanyName implements Rule
+{
+    public function check(#[\SensitiveParameter] string $password, UserContext $context): ?Violation
+    {
+        return str_contains(mb_strtolower($password), 'acme')
+            ? new Violation('company_name')
+            : null;
+    }
+}
+
+$policy = $policy->withRule(new NoCompanyName());      // cheap: runs in check() and checkQuick()
+$policy = $policy->withSlowRule(new YourDatabaseRule()); // costly: runs in check() only, after the quick rules pass
+```
+
+`#[\SensitiveParameter]` keeps the password out of stack traces; every built-in rule uses it. You can also implement `BreachChecker` or `HashVerifier`.
+
+**Your own blocklist** (a database table, for example) receives each candidate already folded, as described in [Unicode and hashing](#unicode-and-hashing): as typed, read as leet speak, and both again without surrounding spaces, each distinct form once, stopping at the first hit. Store your entries folded the same way and compare them exactly:
+
+```php
+// When importing entries
+$entry = PasswordPolicy::blocklistForm($line);
+```
+
+### Testing
+
+Policies throw without a blocklist or breach check. In tests that focus on other rules, opt out explicitly:
+
+```php
+$policy = PasswordPolicy::recommended()->withoutScreening();
+```
+
+## What stays in your app
+
+- **Hashing and storing** passwords, and keeping the history list.
+- **Checking input at login**, which never runs the policy (see [Unicode and hashing](#unicode-and-hashing)).
+- **Rate limiting** the login form and any live-check endpoint.
+- **Keeping arguments out of error logs**: `#[\SensitiveParameter]` hides the password in exception traces, but PHP's own fatal-error backtraces (out of memory, say) can still print a few bytes of a function argument. Keep `zend.exception_ignore_args = On` in production, as `php.ini-production` does.
+- **Passing real hashes**: only null and blank hashes are skipped. Anything else takes one of the `withHistoryLimit()` slots, so don't pad the list with placeholders.
+
+> [!WARNING]
+> Bcrypt silently ignores everything after the first 72 bytes, so two passwords that start the same would unlock each other. Bytes are not characters: an Arabic letter takes 2 and an emoji 4. Tell the policy how you hash, with the same value you give `password_hash()`:
+>
+> ```php
+> $policy = $policy->withHashAlgorithm(PASSWORD_DEFAULT);   // bcrypt: 72-byte limit
+> $policy = $policy->withHashAlgorithm(PASSWORD_ARGON2ID);  // Argon2: no limit needed
+> ```
+>
+> The package can't detect your algorithm by itself, since it never hashes. Names (`'bcrypt'`, `'argon2id'`, and Laravel's `'argon'`) work too, which suits config files, and stay safe on a PHP built without Argon2, where the `PASSWORD_ARGON2*` constants don't exist.
