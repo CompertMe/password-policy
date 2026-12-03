@@ -1,0 +1,41 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }}, ${{ matrix.intl && 'with intl' || 'without intl' }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+        intl: [true, false]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: ${{ matrix.intl && 'mbstring, intl' || 'mbstring, :intl' }}
+          coverage: none
+
+      - name: Check the intl extension matches the job
+        run: |
+          if php -m | grep -qi '^intl$'; then loaded=true; else loaded=false; fi
+          echo "intl loaded: $loaded"
+          test "$loaded" = "${{ matrix.intl }}"
+
+      - name: Install dependencies
+        run: composer update --no-interaction --no-progress --prefer-dist
+
+      - name: Run tests
+        run: vendor/bin/pest
