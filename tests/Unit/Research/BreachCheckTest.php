@@ -12,7 +12,8 @@
  * suffix twice", NotBreachedTest "accepts a password seen fewer times than
  * the minimum"), E9 (PasswordPolicyTest "does not call the breach checker when
  * a quick rule fails", "never calls the breach checker, even when the quick
- * rules pass").
+ * rules pass"), E6 (BreachOutcomeTest, every status and reason, and the JSON
+ * unchanged).
  */
 
 use CompertMe\PasswordPolicy\BreachChecker;
@@ -77,10 +78,6 @@ test('a TLS failure is never read as "not breached" [E3, P001-R19, Laravel #4635
     expect(unscreened()->withBreachCheck($hibp, OnUnavailable::Allow)->check(GOOD)->passed())->toBeTrue()
         ->and(unscreened()->withBreachCheck($hibp, OnUnavailable::Reject)->check(GOOD)->codes())->toBe(['breach_check_unavailable']);
 })->group('research');
-
-test('the Result says what the breach check found [E6, P001-R36, P001-R37, P001-R38]')
-    ->todo('P001-R36 to P001-R38 (P0-3): NotConfigured, NotRun (quick-rule failure and checkQuick()), Clear, Breached, Unavailable with Transport, HttpStatus (+503) and InvalidResponse; toArray() and JSON unchanged')
-    ->group('research');
 
 test('two checks in a row on one policy give independent breach results [E7, P001-R39, TDR-007]', function () {
     $checker = new class implements BreachChecker

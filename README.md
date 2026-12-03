@@ -116,7 +116,18 @@ $policy = $policy->withContextWords([config('app.name'), 'Acme Widgets']);
 
 They are matched like user words: `Acme Widgets` and `acme-widgets` are rejected by default, `acmewidgets2026` only with `withContextSubstrings()`. Prefer names to generic words such as `password` or `portal`, which in substring mode would reject good passphrases. OWASP ASVS 5.0 (6.1.2) asks you to document this list.
 
-**Hashes** are compared with `password_verify()`. Spaces around a hash are trimmed (a `CHAR` column pads them) and blank ones skipped. Of the rest, only the first 10 are checked (current first, then the most recent), since each costs a slow hash, up to three for a password with accents (as typed, NFC and NFD); change it with `withHistoryLimit()`. Only bcrypt (`$2y$`, and the `$2a$` and `$2b$` that Node libraries make) and Argon2 hashes can match; any other hash, such as an old `crypt()` DES hash that ignores everything after 8 characters, never does.
+**Hashes** are compared with `password_verify()`. Spaces around a hash are trimmed (a `CHAR` column pads them) and blank ones skipped. Of the rest, only the first 5 are checked (current first, then the most recent: the current password and the last four, as PCI DSS 4.0.1 requirement 8.3.7 asks), since each costs a slow hash; change it with `withHistoryLimit()`. Only bcrypt (`$2y$`, and the `$2a$` and `$2b$` that Node libraries make) and Argon2 hashes can match; any other hash, such as an old `crypt()` DES hash that ignores everything after 8 characters, never does.
+
+By default a password with accents costs up to three slow hashes per kept hash (as typed, NFC and NFD), since the policy can't know which form you hashed. Tell it, and it tries one:
+
+```php
+use CompertMe\PasswordPolicy\HashedForm;
+
+$policy = $policy->withHashedForm(HashedForm::Nfc);  // you hash PasswordPolicy::normalize($password), as recommended
+$policy->maxHistoryVerifications();                  // 5, instead of 15 with HashedForm::Unknown
+```
+
+Use `HashedForm::Typed` if you hash the input as typed. The setting covers every hash you pass, old ones included: if your history holds hashes made both ways (you started normalizing recently, say), keep `HashedForm::Unknown` until the older ones have aged out, or a reuse can be missed. `maxHistoryVerifications()` gives the most slow hashes one `check()` can make (0 with history off). That cost makes any endpoint that calls `check()` a cheap way to burn your CPU, so rate-limit it per user and per IP, and call `check()` only after the request's cheap validation has passed.
 
 Both are optional, and nulls or empty strings are skipped. Anything other than text, `Stringable` or null throws `InvalidConfiguration`. Words that aren't valid UTF-8 (a Latin-1 database column, say) are read as Windows-1252, and each word value is cut at 1,024 bytes so a huge profile field can't slow checks down.
 
@@ -191,6 +202,28 @@ Only the first 5 characters of the password's SHA-1 hash are sent, with padding 
 
 From a config value: `OnUnavailable::from('reject')` (PHP throws `ValueError` for anything other than `'allow'` or `'reject'`). To reject only passwords seen several times, pass `minOccurrences: 3`.
 
+**What the check found** is on the result, for your logs, so an outage with `Allow` doesn't go unnoticed:
+
+```php
+use CompertMe\PasswordPolicy\BreachCheckStatus;
+
+$breach = $result->breachCheck();
+$breach->status;      // BreachCheckStatus::Clear, Breached, Unavailable, NotRun or NotConfigured
+$breach->times;       // the count, for Clear and Breached (Clear can be above 0, under minOccurrences)
+$breach->reason;      // for Unavailable: UnavailableReason::Transport, HttpStatus or InvalidResponse
+$breach->httpStatus;  // for HttpStatus, e.g. 503
+
+if ($breach->status === BreachCheckStatus::Unavailable) {
+    $logger->warning('Breach check unavailable', [
+        'status' => $breach->status->value,
+        'reason' => $breach->reason->value,
+        'http_status' => $breach->httpStatus,
+    ]);
+}
+```
+
+`NotRun` means a quick rule failed first, or it was `checkQuick()`. The outcome stays out of `toArray()` and the JSON, which don't change. `Transport` covers DNS, TLS and timeouts: a certificate error usually means the server's CA bundle is out of date, not that the API is down. The same `reason` and `httpStatus` are on `BreachCheckUnavailable`, if you call a checker yourself. Don't log that exception's previous exception message as it is: HTTP clients often put the request URL in it, and the URL holds the first 5 characters of the password's SHA-1 hash.
+
 History and the breach check are **slow rules**: they run only after every quick rule has passed.
 
 ### Checking while the user types
@@ -237,8 +270,36 @@ $ok = password_verify(PasswordPolicy::normalize($password), $hash);
 
 `acceptsLoginInput()` refuses empty input, broken UTF-8, NUL, and anything over the maximum length or the byte limit, with the same settings as sign-up. It doesn't check the minimum, so users whose password predates a longer minimum can still log in. Without it, on bcrypt, a password that shares the first 72 bytes of the real one would log in.
 
+### Changing limits on a live app
+
+Lowering the maximum length, or adding a byte limit (say, by setting `withHashAlgorithm('bcrypt')` on an app that already has users), makes `acceptsLoginInput()` refuse passwords that were set under the old limits, and those users can't log in. Set legacy ceilings, the old limits, and use `checkLoginInput()` at login instead:
+
+```php
+use CompertMe\PasswordPolicy\LoginInput;
+
+$policy = $policy->withHashAlgorithm('bcrypt')->withLegacyLoginLimits(128);  // characters; bytes optional
+
+$input = $policy->checkLoginInput($password);
+if ($input === LoginInput::Rejected) {
+    return false;
+}
+// Verify the way this hash was made: if old hashes came from the raw input, don't normalize for them.
+$ok = password_verify($user->hashed_nfc ? PasswordPolicy::normalize($password) : $password, $hash);
+if ($ok && $input === LoginInput::AcceptedOverLimit) {
+    // send the user to choose a new password before anything else
+}
+```
+
+1. Never lower `max_length` or add a byte limit without setting legacy ceilings.
+2. When a login gives `AcceptedOverLimit` and the password verifies, force a password change. On bcrypt such an account keeps its old weakness until then: any input that shares its first 72 bytes verifies.
+3. Once no account is left over the limits, remove the ceilings with `withoutLegacyLoginLimits()`.
+
+`checkLoginInput()` judges the input, not the account: a user whose old password was over the limit can still log in by typing only its first 72 bytes, which gives `Accepted` and skips the forced change. If you can tell which accounts predate the change (a flag, or the hash's date), force the change by account instead, and use `AcceptedOverLimit` as a second signal.
+
+`checkLoginInput()` gives `Rejected` for empty input, broken UTF-8, NUL and anything over the ceilings, and for anything over the current limits when no ceilings are set. A second argument sets a byte ceiling (`withLegacyLoginLimits(128, 256)`); without it there is none, and a byte ceiling needs a byte limit on the policy. Ceilings below the current limits are a configuration error, whatever order you set them in: `checkLoginInput()`, `assertReady()` and every check throw `InvalidConfiguration`. Valid ceilings never change the results of `check()`, `checkQuick()` or `acceptsLoginInput()`, which still says yes only within the current limits.
+
 > [!CAUTION]
-> Normalize everywhere or nowhere. Hashing the normalized form but verifying the raw one, or the other way round, locks out users whose passwords contain accents. The history check tries the typed, NFC and NFD forms, so it finds a reuse whether the hashed password was fully composed or fully decomposed. A password typed half one way and half the other, and hashed raw, can be missed.
+> Normalize everywhere or nowhere. Hashing the normalized form but verifying the raw one, or the other way round, locks out users whose passwords contain accents. With `HashedForm::Unknown` (the default), the history check tries the typed, NFC and NFD forms, so it finds a reuse whether the hashed password was fully composed or fully decomposed. A password typed half one way and half the other, and hashed raw, can be missed.
 
 > [!NOTE]
 > On a server without `intl`, the polyfill's Unicode data is a little older, and a few rare sequences (some Hangul and newer Arabic-script marks) normalize differently. Use the same setup on every server that hashes or verifies, and prefer `intl`.
@@ -318,7 +379,9 @@ For another language, use `Messages::from([...])` with a `'*'` entry, used for a
 | `withMaxBytes(int)` / `withoutMaxBytes()` | none | Sets the byte limit yourself. |
 | `withLeetSpeak(?array $map)` / `withoutLeetSpeak()` | on | Also read `p@ssw0rd` as `password` for the blocklist and user words. Pass `['%' => 'y', …]` to use your own swaps. |
 | `withHistory()` / `withoutHistory()` | on | Reject passwords matching the hashes in `UserContext`. |
-| `withHistoryLimit(int)` | 10 | Check at most this many hashes. |
+| `withHistoryLimit(int)` | 5 | Check at most this many hashes. |
+| `withHashedForm(HashedForm)` | `Unknown` | Which form you hash (`Nfc`, `Typed`), so history tries one form instead of three. |
+| `withLegacyLoginLimits(int, ?int)` / `withoutLegacyLoginLimits()` | none | Old limits for `checkLoginInput()`. See [Changing limits on a live app](#changing-limits-on-a-live-app). |
 | `withContextWords(iterable)` | none | Words checked for every user, such as your service's name. |
 | `withContextMinWordLength(int)` | 4 | Ignore user words shorter than this (whole values always count). |
 | `withContextSubstrings()` / `withoutContextSubstrings()` | off | Also reject a user word found *inside* the password. |
@@ -329,7 +392,7 @@ For another language, use `Messages::from([...])` with a `'*'` entry, used for a
 | `withHashVerifier(HashVerifier)` | `password_verify()` | Use your framework's hasher for history. |
 | `withRule(Rule)` / `withSlowRule(Rule)` | none | Add your own rule. See [Extending](#extending). |
 
-Read the limits back with `minLength()`, `maxLength()` and `maxBytes()`, and the settings that fall short of NIST with `diagnostics()`. `assertReady()` checks the configuration cheaply (every check calls it); `warmUp()` does that and also loads every blocklist, so call it once at boot.
+Read the limits back with `minLength()`, `maxLength()` and `maxBytes()`, the worst-case history cost with `maxHistoryVerifications()`, and the settings that fall short of NIST with `diagnostics()`. `assertReady()` checks the configuration cheaply (every check calls it); `warmUp()` does that and also loads every blocklist, so call it once at boot.
 
 ### From a config array
 
@@ -341,11 +404,14 @@ $policy = PasswordPolicy::fromArray([
     'max_bytes' => null,               // a number overrides hash_algorithm's limit; null leaves it
     'leet_speak' => true,
     'history' => true,
-    'history_limit' => 10,
+    'history_limit' => 5,
+    'hashed_form' => 'nfc',            // or 'typed', 'unknown' (the default)
     'context_words' => ['Acme Widgets'],
     'context_min_word_length' => 4,
     'context_substrings' => false,
     'strict_nist' => false,
+    'legacy_login_max_length' => null, // a number sets legacy login ceilings; null leaves none
+    'legacy_login_max_bytes' => null,  // needs legacy_login_max_length
 ])
     ->withBlocklist($blocklist)
     ->withBreachCheck($hibp, OnUnavailable::from($config['on_unavailable']));

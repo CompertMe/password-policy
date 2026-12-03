@@ -14,6 +14,7 @@ use CompertMe\PasswordPolicy\BreachChecker;
 use CompertMe\PasswordPolicy\Exceptions\BreachCheckUnavailable;
 use CompertMe\PasswordPolicy\PasswordPolicy;
 use CompertMe\PasswordPolicy\Rule;
+use CompertMe\PasswordPolicy\UnavailableReason;
 use CompertMe\PasswordPolicy\UserContext;
 use CompertMe\PasswordPolicy\Violation;
 
@@ -49,7 +50,7 @@ function spyBreachChecker(int $times = 0, bool $down = false): BreachChecker
             $this->calls++;
 
             if ($this->down) {
-                throw new BreachCheckUnavailable('down');
+                throw new BreachCheckUnavailable('down', UnavailableReason::Transport);
             }
 
             return $this->times;

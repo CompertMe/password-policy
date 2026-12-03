@@ -7,6 +7,7 @@ use CompertMe\PasswordPolicy\HashVerifier;
 use CompertMe\PasswordPolicy\OnUnavailable;
 use CompertMe\PasswordPolicy\PasswordPolicy;
 use CompertMe\PasswordPolicy\Rules\MaxLength;
+use CompertMe\PasswordPolicy\Rules\NotRecentlyUsed;
 use CompertMe\PasswordPolicy\UserContext;
 
 // ----------------------------------------------------------------------
@@ -185,7 +186,7 @@ it('calls the hash verifier at most twice per kept hash, whatever is passed', fu
     // A decomposed accent makes the typed and NFC forms differ, so both are tried.
     unscreened()->withHashVerifier($verifier)->check("rene\u{0301} likes long walks", new UserContext(hashes: array_fill(0, 100_000, 'h')));
 
-    expect($verifier->calls)->toBe(2 * 10);
+    expect($verifier->calls)->toBe(2 * NotRecentlyUsed::DEFAULT_LIMIT);
 });
 
 // ----------------------------------------------------------------------

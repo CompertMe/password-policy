@@ -7,6 +7,7 @@ namespace CompertMe\PasswordPolicy\BreachCheckers;
 use CompertMe\PasswordPolicy\BreachChecker;
 use CompertMe\PasswordPolicy\Exceptions\BreachCheckUnavailable;
 use CompertMe\PasswordPolicy\Exceptions\InvalidConfiguration;
+use CompertMe\PasswordPolicy\UnavailableReason;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
@@ -80,11 +81,21 @@ final class HaveIBeenPwned implements BreachChecker
         try {
             $response = $this->client->sendRequest($request);
         } catch (ClientExceptionInterface $e) {
-            throw new BreachCheckUnavailable('The Pwned Passwords API could not be reached.', previous: $e);
+            throw new BreachCheckUnavailable(
+                'The Pwned Passwords API could not be reached.',
+                UnavailableReason::Transport,
+                previous: $e,
+            );
         }
 
-        if ($response->getStatusCode() !== 200) {
-            throw new BreachCheckUnavailable("The Pwned Passwords API answered with HTTP {$response->getStatusCode()}.");
+        $status = $response->getStatusCode();
+
+        if ($status !== 200) {
+            throw new BreachCheckUnavailable(
+                "The Pwned Passwords API answered with HTTP {$status}.",
+                UnavailableReason::HttpStatus,
+                $status,
+            );
         }
 
         $body = self::read($response->getBody());
@@ -93,7 +104,7 @@ final class HaveIBeenPwned implements BreachChecker
         // decoded gzip, the declared length is of the compressed body, so skip.)
         $declared = $response->getHeaderLine('Content-Length');
         if ($response->getHeaderLine('Content-Encoding') === '' && preg_match('/^\d{1,18}$/', $declared) === 1 && strlen($body) < (int) $declared) {
-            throw new BreachCheckUnavailable('The Pwned Passwords answer was shorter than its declared length.');
+            throw self::invalid('The Pwned Passwords answer was shorter than its declared length.');
         }
 
         return self::countFor($suffix, $body);
@@ -118,7 +129,7 @@ final class HaveIBeenPwned implements BreachChecker
                 $chunk = $body->read(8192);
 
                 if ($chunk === '' && ! $body->eof()) {
-                    throw new BreachCheckUnavailable('The Pwned Passwords answer stopped before its end.');
+                    throw self::invalid('The Pwned Passwords answer stopped before its end.');
                 }
 
                 $text .= $chunk;
@@ -126,18 +137,24 @@ final class HaveIBeenPwned implements BreachChecker
         } catch (BreachCheckUnavailable $e) {
             throw $e;
         } catch (Throwable $e) {
-            throw new BreachCheckUnavailable('The Pwned Passwords answer could not be read.', previous: $e);
+            throw self::invalid('The Pwned Passwords answer could not be read.', $e);
         }
 
         if (strlen($text) > self::MAX_BODY_BYTES) {
-            throw new BreachCheckUnavailable('The Pwned Passwords answer was far larger than a range response.');
+            throw self::invalid('The Pwned Passwords answer was far larger than a range response.');
         }
 
         if ($size !== null && strlen($text) < $size) {
-            throw new BreachCheckUnavailable('The Pwned Passwords answer stopped before its end.');
+            throw self::invalid('The Pwned Passwords answer stopped before its end.');
         }
 
         return $text;
+    }
+
+    /** An answer that came back but can't be trusted: empty, malformed, cut short or too large. */
+    private static function invalid(string $message, ?Throwable $previous = null): BreachCheckUnavailable
+    {
+        return new BreachCheckUnavailable($message, UnavailableReason::InvalidResponse, previous: $previous);
     }
 
     /**
@@ -162,7 +179,7 @@ final class HaveIBeenPwned implements BreachChecker
             }
 
             if (preg_match('/^([0-9A-F]{35}):(\d{1,18})$/i', $line, $match) !== 1) {
-                throw new BreachCheckUnavailable('The Pwned Passwords answer was not a range response.');
+                throw self::invalid('The Pwned Passwords answer was not a range response.');
             }
 
             $lines++;
@@ -173,7 +190,7 @@ final class HaveIBeenPwned implements BreachChecker
         }
 
         if ($lines === 0) {
-            throw new BreachCheckUnavailable('The Pwned Passwords answer was empty.');
+            throw self::invalid('The Pwned Passwords answer was empty.');
         }
 
         return $count;

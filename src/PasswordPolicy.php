@@ -56,6 +56,13 @@ final class PasswordPolicy
 
     private int $historyLimit = NotRecentlyUsed::DEFAULT_LIMIT;
 
+    private HashedForm $hashedForm = HashedForm::Unknown;
+
+    /** Legacy login ceilings (withLegacyLoginLimits()); null length means none set. */
+    private ?int $legacyMaxLength = null;
+
+    private ?int $legacyMaxBytes = null;
+
     private int $contextMinWordLength = 4;
 
     private bool $contextSubstrings = false;
@@ -130,8 +137,9 @@ final class PasswordPolicy
      *
      * Keys: min_length, max_length, hash_algorithm ('bcrypt', 'argon2id'…),
      * max_bytes (a number overrides hash_algorithm's limit; null leaves it), leet_speak,
-     * history, history_limit, context_words (a list), context_min_word_length,
-     * context_substrings, strict_nist.
+     * history, history_limit, hashed_form ('nfc', 'typed', 'unknown'), context_words
+     * (a list), context_min_word_length, context_substrings, strict_nist,
+     * legacy_login_max_length, legacy_login_max_bytes (null: none).
      *
      * @param  array<string, mixed>  $config
      *
@@ -141,7 +149,8 @@ final class PasswordPolicy
     {
         $allowed = [
             'min_length', 'max_length', 'hash_algorithm', 'max_bytes', 'leet_speak', 'history', 'history_limit',
-            'context_words', 'context_min_word_length', 'context_substrings', 'strict_nist',
+            'hashed_form', 'context_words', 'context_min_word_length', 'context_substrings', 'strict_nist',
+            'legacy_login_max_length', 'legacy_login_max_bytes',
         ];
         self::rejectUnknownKeys($config, $allowed);
 
@@ -176,6 +185,9 @@ final class PasswordPolicy
         if (array_key_exists('history_limit', $config)) {
             $policy = $policy->withHistoryLimit(self::intFrom($config, 'history_limit'));
         }
+        if (array_key_exists('hashed_form', $config)) {
+            $policy = $policy->withHashedForm(self::hashedFormFrom($config));
+        }
         if (array_key_exists('context_words', $config)) {
             $words = $config['context_words'];
 
@@ -202,6 +214,19 @@ final class PasswordPolicy
         }
         if (array_key_exists('strict_nist', $config)) {
             $policy = self::boolFrom($config, 'strict_nist') ? $policy->withStrictNist() : $policy->withoutStrictNist();
+        }
+        // null means "not set", as for max_bytes; a byte ceiling needs a length ceiling.
+        $legacyLength = ($config['legacy_login_max_length'] ?? null) !== null;
+        $legacyBytes = ($config['legacy_login_max_bytes'] ?? null) !== null;
+
+        if ($legacyBytes && ! $legacyLength) {
+            throw new InvalidConfiguration('legacy_login_max_bytes needs legacy_login_max_length as well.');
+        }
+        if ($legacyLength) {
+            $policy = $policy->withLegacyLoginLimits(
+                self::intFrom($config, 'legacy_login_max_length'),
+                $legacyBytes ? self::intFrom($config, 'legacy_login_max_bytes') : null,
+            );
         }
 
         $policy->assertConsistent();
@@ -360,17 +385,56 @@ final class PasswordPolicy
      */
     public function acceptsLoginInput(#[SensitiveParameter] string $password): bool
     {
-        if ($password === '' || ! mb_check_encoding($password, 'UTF-8') || str_contains($password, "\0")) {
+        // Current limits only: the legacy ceilings never widen this check.
+        return ! (new MaxLength($this->maxLength))->exceedsRawBudget($password)
+            && self::wellFormed($password)
+            && self::fits($password, $this->maxLength, $this->maxBytes);
+    }
+
+    /**
+     * Like acceptsLoginInput(), with a third answer for passwords set under
+     * older, looser limits: AcceptedOverLimit when the input is over the
+     * current limits but within withLegacyLoginLimits(). Verify such input,
+     * and when it verifies, make the user choose a new password.
+     *
+     * Empty input, broken UTF-8 and a NUL are always Rejected, and so is any
+     * input over the current limits when no legacy limits are set.
+     *
+     * @throws InvalidConfiguration When the legacy limits are below the current ones
+     */
+    public function checkLoginInput(#[SensitiveParameter] string $password): LoginInput
+    {
+        $this->assertConsistent();
+
+        // Too big for even the widest limit: refused before any scanning.
+        if ((new MaxLength(max($this->maxLength, $this->legacyMaxLength ?? 0)))->exceedsRawBudget($password)
+            || ! self::wellFormed($password)) {
+            return LoginInput::Rejected;
+        }
+
+        if (self::fits($password, $this->maxLength, $this->maxBytes)) {
+            return LoginInput::Accepted;
+        }
+
+        return $this->legacyMaxLength !== null && self::fits($password, $this->legacyMaxLength, $this->legacyMaxBytes)
+            ? LoginInput::AcceptedOverLimit
+            : LoginInput::Rejected;
+    }
+
+    /** Not empty, valid UTF-8, no NUL. */
+    private static function wellFormed(#[SensitiveParameter] string $password): bool
+    {
+        return $password !== '' && mb_check_encoding($password, 'UTF-8') && ! str_contains($password, "\0");
+    }
+
+    /** The same size gates check() uses: raw bytes, characters, then bytes. */
+    private static function fits(#[SensitiveParameter] string $password, int $maxLength, ?int $maxBytes): bool
+    {
+        if ((new MaxLength($maxLength))->check($password, new UserContext) !== null) {
             return false;
         }
 
-        // The same size gates check() uses: raw bytes, characters, then bytes.
-        if ((new MaxLength($this->maxLength))->check($password, new UserContext) !== null) {
-            return false;
-        }
-
-        return $this->maxBytes === null
-            || (new MaxBytes($this->maxBytes))->check($password, new UserContext) === null;
+        return $maxBytes === null || (new MaxBytes($maxBytes))->check($password, new UserContext) === null;
     }
 
     // ------------------------------------------------------------------
@@ -496,13 +560,39 @@ final class PasswordPolicy
 
     /**
      * Check at most this many hashes from UserContext (current first, then the
-     * most recent); the rest are ignored. Each one is a slow hash. Default 10.
+     * most recent); the rest are ignored. Each one is a slow hash. Default 5.
      */
     public function withHistoryLimit(int $hashes): self
     {
         self::assertAtLeastOne('history_limit', $hashes);
 
         return $this->with(fn (self $p) => $p->historyLimit = $hashes);
+    }
+
+    /**
+     * Tell the history check which form of the password the app hashes, so it
+     * tries that one form instead of three. Default HashedForm::Unknown.
+     */
+    public function withHashedForm(HashedForm $form): self
+    {
+        return $this->with(fn (self $p) => $p->hashedForm = $form);
+    }
+
+    /**
+     * The most slow hash verifications one check() can make: the history
+     * limit times the forms tried (3 for HashedForm::Unknown, else 1), or 0
+     * with history off. 15 by default.
+     */
+    public function maxHistoryVerifications(): int
+    {
+        if (! $this->history) {
+            return 0;
+        }
+
+        $forms = $this->hashedForm === HashedForm::Unknown ? 3 : 1;
+
+        // A limit this big never binds in practice; don't let it overflow to a float.
+        return $this->historyLimit > intdiv(PHP_INT_MAX, $forms) ? PHP_INT_MAX : $this->historyLimit * $forms;
     }
 
     /**
@@ -623,6 +713,36 @@ final class PasswordPolicy
         return $this->with(fn (self $p) => $p->strictNist = false);
     }
 
+    /**
+     * Ceilings for passwords set under older, looser limits, for
+     * checkLoginInput() only: input over the current limits but within these
+     * is AcceptedOverLimit. A null $maxBytes means no byte ceiling. Only ever
+     * raise them: ceilings below the current limits throw when the policy is
+     * used. They never change check(), checkQuick() or acceptsLoginInput().
+     */
+    public function withLegacyLoginLimits(int $maxLength, ?int $maxBytes = null): self
+    {
+        self::assertAtLeastOne('legacy_login_max_length', $maxLength);
+
+        if ($maxBytes !== null) {
+            self::assertAtLeastOne('legacy_login_max_bytes', $maxBytes);
+        }
+
+        return $this->with(function (self $p) use ($maxLength, $maxBytes) {
+            $p->legacyMaxLength = $maxLength;
+            $p->legacyMaxBytes = $maxBytes;
+        });
+    }
+
+    /** Remove the legacy login ceilings (the default), once no account is over the current limits. */
+    public function withoutLegacyLoginLimits(): self
+    {
+        return $this->with(function (self $p) {
+            $p->legacyMaxLength = null;
+            $p->legacyMaxBytes = null;
+        });
+    }
+
     /** Use the app's own hasher for history checks instead of password_verify(). */
     public function withHashVerifier(HashVerifier $verifier): self
     {
@@ -660,7 +780,22 @@ final class PasswordPolicy
             return $quick;
         }
 
-        return new Result(self::run($this->slowRules(), $password, $context));
+        // History (a slow hash each), the breach check (a network call), then the app's slow rules.
+        $violations = $this->history
+            ? self::run([new NotRecentlyUsed($this->hashVerifier, $this->historyLimit, $this->hashedForm)], $password, $context)
+            : [];
+        $breach = $quick->breachCheck();
+
+        if ($this->breachRule !== null) {
+            $breach = $this->breachRule->evaluate($password);
+            $violation = $this->breachRule->violationFor($breach);
+
+            if ($violation !== null) {
+                $violations[] = $violation;
+            }
+        }
+
+        return new Result([...$violations, ...self::run($this->slowRules, $password, $context)], $breach);
     }
 
     /**
@@ -675,10 +810,13 @@ final class PasswordPolicy
         $this->assertReady();
         $context ??= new UserContext;
         $maxLength = new MaxLength($this->maxLength);
+        $breach = new BreachCheck(
+            $this->breachRule === null ? BreachCheckStatus::NotConfigured : BreachCheckStatus::NotRun
+        );
 
         // Too big to even look at: rejected before any scanning or normalization.
         if ($maxLength->exceedsRawBudget($password)) {
-            return new Result([new Violation(MaxLength::CODE, ['max' => $this->maxLength])]);
+            return new Result([new Violation(MaxLength::CODE, ['max' => $this->maxLength])], $breach);
         }
 
         // Broken or oversized input is reported alone, before any other rule processes it.
@@ -692,11 +830,11 @@ final class PasswordPolicy
             $violation = $gate->check($password, $context);
 
             if ($violation !== null) {
-                return new Result([$violation]);
+                return new Result([$violation], $breach);
             }
         }
 
-        return new Result(self::run($this->quickRules(), $password, $context));
+        return new Result(self::run($this->quickRules(), $password, $context), $breach);
     }
 
     /**
@@ -723,26 +861,6 @@ final class PasswordPolicy
         );
 
         return [...$rules, ...$this->quickRules];
-    }
-
-    /**
-     * Builds the costly rules: history (a slow hash each), the breach check (a network call), then the app's slow rules.
-     *
-     * @return list<Rule>
-     */
-    private function slowRules(): array
-    {
-        $rules = [];
-
-        if ($this->history) {
-            $rules[] = new NotRecentlyUsed($this->hashVerifier, $this->historyLimit);
-        }
-
-        if ($this->breachRule !== null) {
-            $rules[] = $this->breachRule;
-        }
-
-        return [...$rules, ...$this->slowRules];
     }
 
     /**
@@ -799,6 +917,29 @@ final class PasswordPolicy
         if ($this->maxBytes !== null && $this->minLength > $this->maxBytes) {
             throw new InvalidConfiguration(
                 "min_length ({$this->minLength}) cannot be greater than max_bytes ({$this->maxBytes})."
+            );
+        }
+
+        if ($this->legacyMaxLength === null) {
+            return;
+        }
+
+        // Ceilings only ever widen login: below a current limit they would hide it.
+        if ($this->legacyMaxLength < $this->maxLength) {
+            throw new InvalidConfiguration(
+                "legacy_login_max_length ({$this->legacyMaxLength}) cannot be less than max_length ({$this->maxLength})."
+            );
+        }
+
+        if ($this->legacyMaxBytes !== null && $this->maxBytes === null) {
+            throw new InvalidConfiguration(
+                "legacy_login_max_bytes ({$this->legacyMaxBytes}) cannot be set when the policy has no byte limit."
+            );
+        }
+
+        if ($this->legacyMaxBytes !== null && $this->legacyMaxBytes < $this->maxBytes) {
+            throw new InvalidConfiguration(
+                "legacy_login_max_bytes ({$this->legacyMaxBytes}) cannot be less than max_bytes ({$this->maxBytes})."
             );
         }
     }
@@ -885,6 +1026,31 @@ final class PasswordPolicy
                 "{$key} must be true or false (or 'true', 'false', '1', '0', 1, 0), {$shown} given."
             ),
         };
+    }
+
+    /**
+     * Accepts a HashedForm, or its value as a string ('nfc', 'typed',
+     * 'unknown'; case and surrounding spaces ignored).
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private static function hashedFormFrom(array $config): HashedForm
+    {
+        $value = $config['hashed_form'];
+
+        if ($value instanceof HashedForm) {
+            return $value;
+        }
+
+        $form = is_string($value) ? HashedForm::tryFrom(strtolower(trim($value))) : null;
+
+        if ($form === null) {
+            $shown = is_string($value) ? "'{$value}'" : get_debug_type($value);
+
+            throw new InvalidConfiguration("hashed_form must be 'nfc', 'typed' or 'unknown', {$shown} given.");
+        }
+
+        return $form;
     }
 
     /** Throws when a count or length setting is 0 or negative. */

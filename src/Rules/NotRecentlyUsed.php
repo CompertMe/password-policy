@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CompertMe\PasswordPolicy\Rules;
 
 use CompertMe\PasswordPolicy\Exceptions\InvalidConfiguration;
+use CompertMe\PasswordPolicy\HashedForm;
 use CompertMe\PasswordPolicy\HashVerifier;
 use CompertMe\PasswordPolicy\HashVerifiers\NativeHashVerifier;
 use CompertMe\PasswordPolicy\Rule;
@@ -32,12 +33,17 @@ final class NotRecentlyUsed implements Rule
 {
     public const CODE = 'recently_used';
 
-    public const DEFAULT_LIMIT = 10;
+    /** The current password and the last four, as PCI DSS 4.0.1 requirement 8.3.7 asks. */
+    public const DEFAULT_LIMIT = 5;
 
-    /** Uses password_verify() unless the app passes its own verifier. Throws when $limit is below 1. */
+    /**
+     * Uses password_verify() unless the app passes its own verifier, and tries
+     * every form unless the app says which one it hashes. Throws when $limit is below 1.
+     */
     public function __construct(
         private readonly HashVerifier $verifier = new NativeHashVerifier,
         private readonly int $limit = self::DEFAULT_LIMIT,
+        private readonly HashedForm $form = HashedForm::Unknown,
     ) {
         if ($limit < 1) {
             throw new InvalidConfiguration("History limit must be at least 1, {$limit} given.");
@@ -46,10 +52,12 @@ final class NotRecentlyUsed implements Rule
 
     /**
      * Rejects on the first hash that matches; stops there to save slow hashing.
-     * Tries the password as typed and, only when they differ, its NFC and NFD
-     * forms, so a reuse is found whether or not the app normalized before
-     * hashing and however the accents were typed each time: up to three slow
-     * hashes per kept hash, one for plain ASCII.
+     *
+     * With HashedForm::Nfc or HashedForm::Typed, tries that one form. With
+     * HashedForm::Unknown, tries the password as typed and, only when they
+     * differ, its NFC and NFD forms, so a reuse is found whether or not the app
+     * normalized before hashing and however the accents were typed each time:
+     * up to three slow hashes per kept hash, one for plain ASCII.
      *
      * Hashes are trimmed first (a CHAR column pads them with spaces) and empty
      * ones skipped. The default NativeHashVerifier matches only bcrypt and
@@ -57,7 +65,11 @@ final class NotRecentlyUsed implements Rule
      */
     public function check(#[SensitiveParameter] string $password, UserContext $context = new UserContext): ?Violation
     {
-        $candidates = array_values(array_unique([$password, Text::nfc($password), Text::nfd($password)]));
+        $candidates = match ($this->form) {
+            HashedForm::Nfc => [Text::nfc($password)],
+            HashedForm::Typed => [$password],
+            HashedForm::Unknown => array_values(array_unique([$password, Text::nfc($password), Text::nfd($password)])),
+        };
         $hashes = array_slice(
             array_values(array_filter(
                 array_map(fn (?string $hash) => trim((string) $hash), $context->hashes),

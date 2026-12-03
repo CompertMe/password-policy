@@ -8,6 +8,7 @@
 use CompertMe\PasswordPolicy\Blocklists\FileBlocklist;
 use CompertMe\PasswordPolicy\HashVerifier;
 use CompertMe\PasswordPolicy\PasswordPolicy;
+use CompertMe\PasswordPolicy\Rules\NotRecentlyUsed;
 use CompertMe\PasswordPolicy\UserContext;
 
 require_once __DIR__.'/fixtures.php';
@@ -153,5 +154,8 @@ test('hash verifications in one check never exceed the limit times the forms tri
 
     unscreened()->withHashVerifier($verifier)->check($mixed, new UserContext(hashes: array_fill(0, 50, 'h')));
 
-    expect($verifier->calls)->toBe(10 * 3);
+    $policy = unscreened()->withHashVerifier($verifier);
+
+    expect($verifier->calls)->toBe(NotRecentlyUsed::DEFAULT_LIMIT * 3)
+        ->and($verifier->calls)->toBe($policy->maxHistoryVerifications());
 })->group('research');

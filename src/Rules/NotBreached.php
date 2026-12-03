@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace CompertMe\PasswordPolicy\Rules;
 
+use CompertMe\PasswordPolicy\BreachCheck;
 use CompertMe\PasswordPolicy\BreachChecker;
+use CompertMe\PasswordPolicy\BreachCheckStatus;
 use CompertMe\PasswordPolicy\Exceptions\BreachCheckUnavailable;
 use CompertMe\PasswordPolicy\Exceptions\InvalidConfiguration;
 use CompertMe\PasswordPolicy\OnUnavailable;
@@ -49,18 +51,41 @@ final class NotBreached implements Rule
     /** Rejects with 'breached' and the count; on an outage, follows the OnUnavailable choice. */
     public function check(#[SensitiveParameter] string $password, UserContext $context = new UserContext): ?Violation
     {
+        return $this->violationFor($this->evaluate($password));
+    }
+
+    /**
+     * Asks the checker and returns what it found, without deciding anything:
+     * Clear or Breached with the count, or Unavailable with the reason.
+     * Stores nothing, so one rule can serve many requests.
+     */
+    public function evaluate(#[SensitiveParameter] string $password): BreachCheck
+    {
         try {
             $times = $this->checker->timesBreached(Text::nfc($password));
-        } catch (BreachCheckUnavailable) {
-            return $this->onUnavailable === OnUnavailable::Reject
+        } catch (BreachCheckUnavailable $e) {
+            return new BreachCheck(BreachCheckStatus::Unavailable, reason: $e->reason, httpStatus: $e->httpStatus);
+        }
+
+        $status = $times < $this->minOccurrences ? BreachCheckStatus::Clear : BreachCheckStatus::Breached;
+
+        return new BreachCheck($status, $times);
+    }
+
+    /**
+     * The violation for an outcome of evaluate(): 'breached' with the count,
+     * 'breach_check_unavailable' on an outage with OnUnavailable::Reject, else none.
+     *
+     * @internal For PasswordPolicy; may change in any release.
+     */
+    public function violationFor(BreachCheck $outcome): ?Violation
+    {
+        return match ($outcome->status) {
+            BreachCheckStatus::Breached => new Violation(self::CODE, ['times' => $outcome->times ?? 0]),
+            BreachCheckStatus::Unavailable => $this->onUnavailable === OnUnavailable::Reject
                 ? new Violation(self::CODE_UNAVAILABLE)
-                : null;
-        }
-
-        if ($times < $this->minOccurrences) {
-            return null;
-        }
-
-        return new Violation(self::CODE, ['times' => $times]);
+                : null,
+            default => null,
+        };
     }
 }

@@ -8,13 +8,15 @@
  * for every key", "reads hash_algorithm from an array…", "accepts the integers
  * 1 and 0…", "keeps the bcrypt limit when max_bytes is null…"; DiagnosticsTest
  * "reads strict_nist from a config array").
- * The legacy-ceiling half of I2 waits for P001-R34: see the A10 todo.
+ * The legacy-ceiling half of I2 is in LoginInputTest ("refuses ceilings below
+ * the current limits, in any builder order").
  */
 
 use CompertMe\PasswordPolicy\BreachChecker;
 use CompertMe\PasswordPolicy\Blocklists\InMemoryBlocklist;
 use CompertMe\PasswordPolicy\Diagnostic;
 use CompertMe\PasswordPolicy\Exceptions\InvalidConfiguration;
+use CompertMe\PasswordPolicy\HashedForm;
 use CompertMe\PasswordPolicy\HashVerifier;
 use CompertMe\PasswordPolicy\OnUnavailable;
 use CompertMe\PasswordPolicy\PasswordPolicy;
@@ -43,6 +45,9 @@ test('every with…() and without…() returns a new policy and leaves the origi
         'withHistory' => fn () => [],
         'withoutHistory' => fn () => [],
         'withHistoryLimit' => fn () => [1],
+        'withHashedForm' => fn () => [HashedForm::Typed],
+        'withLegacyLoginLimits' => fn () => [200, 400],
+        'withoutLegacyLoginLimits' => fn () => [],
         'withContextWords' => fn () => [[GOOD]],
         'withContextMinWordLength' => fn () => [1],
         'withContextSubstrings' => fn () => [],
@@ -74,7 +79,8 @@ test('every with…() and without…() returns a new policy and leaves the origi
         ->withHashAlgorithm('bcrypt')
         ->withContextSubstrings();
     $snapshot = fn (PasswordPolicy $p) => [
-        $p->minLength(), $p->maxLength(), $p->maxBytes(),
+        $p->minLength(), $p->maxLength(), $p->maxBytes(), $p->maxHistoryVerifications(),
+        $p->checkLoginInput(str_repeat('k', 80)),
         array_map(fn (Diagnostic $d) => $d->code, $p->diagnostics()),
         $p->check('blocked phrase here')->codes(),
         $p->check('mona hassan walks by', new UserContext(words: ['Mona']))->codes(),

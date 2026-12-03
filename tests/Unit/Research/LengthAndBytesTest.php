@@ -3,7 +3,8 @@
 /*
  * Research area A: length, bytes and bcrypt truncation.
  * Covered elsewhere: A5 (DiagnosticsTest), A6 (PolicyEdgeCasesTest and
- * PasswordPolicyTest), A7 (RealWorldTest "does not let padding reach the minimum length").
+ * PasswordPolicyTest), A7 (RealWorldTest "does not let padding reach the minimum length"),
+ * A10 (LoginInputTest, legacy login ceilings, including the legacy half of I2).
  */
 
 use CompertMe\PasswordPolicy\Blocklists\InMemoryBlocklist;
@@ -77,10 +78,6 @@ test('every password that passes sign-up is accepted at login [A9, P001-R24]', f
     'bcrypt with MFA' => [fn () => PasswordPolicy::recommendedWithMfa()->withoutScreening()->withHashAlgorithm('bcrypt')],
     'Argon2 with a high maximum' => [fn () => unscreened()->withHashAlgorithm('argon2id')->withMaxLength(1000)],
 ])->group('research');
-
-test('legacy login ceilings accept old passwords over the limit without changing check() [A10, P001-R32, P001-R33, P001-R34]')
-    ->todo('P001-R32 to P001-R34 (P0-2): withLegacyLoginLimits(128, 256), AcceptedOverLimit vs Rejected, NUL and invalid UTF-8 always Rejected, ceilings below the limits throw in any builder order (also the legacy half of I2)')
-    ->group('research');
 
 test('lowering the maximum locks out a password set under the old one [A11, P001-R35]', function () {
     $password = str_repeat('long passphrase ', 6).'end'; // 99 characters

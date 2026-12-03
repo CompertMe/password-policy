@@ -5,6 +5,7 @@ use CompertMe\PasswordPolicy\Exceptions\BreachCheckUnavailable;
 use CompertMe\PasswordPolicy\Exceptions\InvalidConfiguration;
 use CompertMe\PasswordPolicy\OnUnavailable;
 use CompertMe\PasswordPolicy\Rules\NotBreached;
+use CompertMe\PasswordPolicy\UnavailableReason;
 
 function breachCheckerReturning(int $times): BreachChecker
 {
@@ -29,7 +30,7 @@ function breachCheckerThatIsDown(): BreachChecker
     {
         public function timesBreached(#[SensitiveParameter] string $password): int
         {
-            throw new BreachCheckUnavailable('down');
+            throw new BreachCheckUnavailable('down', UnavailableReason::Transport);
         }
     };
 }

@@ -7,7 +7,8 @@
  * hashed and whichever is typed"), F4 (PolicyEdgeCasesTest "trims hashes
  * padded by a CHAR column…", NotRecentlyUsedTest "skips nulls and blanks…"),
  * F8 (PolicyEdgeCasesTest "never hashes anything for input refused up front",
- * row "too short").
+ * row "too short"), F3 (HistoryCostTest, hashed forms and
+ * maxHistoryVerifications()).
  */
 
 use CompertMe\PasswordPolicy\HashVerifier;
@@ -37,11 +38,7 @@ test('only the first 5 hashes are verified by default [F2, P001-R17]', function 
     unscreened()->withHashVerifier($verifier)->check(GOOD, new UserContext(hashes: array_fill(0, 20, 'h')));
 
     expect($verifier->calls)->toBe(5);
-})->skip('P001-R17 (P0-3): the PRD says 5 hashes by default; NotRecentlyUsed::DEFAULT_LIMIT is still 10')->group('research');
-
-test('the hashed form bounds the verifications [F3, P001-R40, P001-R41]')
-    ->todo('P001-R40, P001-R41 (P0-4): with an accented password and 5 hashes, at most 15 calls for Unknown, 5 for Nfc, 5 for Typed; maxHistoryVerifications() gives 15, 5, and 0 with history off')
-    ->group('research');
+})->group('research');
 
 test('records that a $2b$ hash from Node verifies [F5, Laravel "does not use the Bcrypt algorithm"]', function () {
     $hash = '$2b$'.substr(testHash(GOOD), 4);

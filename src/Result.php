@@ -9,14 +9,30 @@ namespace CompertMe\PasswordPolicy;
  */
 final class Result implements \JsonSerializable
 {
+    private readonly BreachCheck $breachCheck;
+
     /**
-     * No violations means the password passed.
+     * No violations means the password passed. The breach outcome defaults to
+     * NotConfigured.
      *
      * @param  list<Violation>  $violations
      */
     public function __construct(
         private readonly array $violations = [],
-    ) {}
+        ?BreachCheck $breachCheck = null,
+    ) {
+        $this->breachCheck = $breachCheck ?? new BreachCheck(BreachCheckStatus::NotConfigured);
+    }
+
+    /**
+     * What the breach check found, for the server's logs: not configured, not
+     * run, clear, breached, or unavailable with the reason. Not part of
+     * toArray() or the JSON.
+     */
+    public function breachCheck(): BreachCheck
+    {
+        return $this->breachCheck;
+    }
 
     /** True when no rule rejected the password. */
     public function passed(): bool
