@@ -37,6 +37,12 @@ use SensitiveParameter;
  */
 final class PasswordPolicy
 {
+    /** NIST SP 800-63B: verifiers SHOULD permit at least 64 characters. */
+    private const NIST_MAX_LENGTH_FLOOR = 64;
+
+    /** The most bytes one UTF-8 character takes. */
+    private const MAX_UTF8_BYTES = 4;
+
     private int $minLength = 15;
 
     private int $maxLength = 128;
@@ -65,6 +71,9 @@ final class PasswordPolicy
     private ?NotBreached $breachRule = null;
 
     private bool $screeningWaived = false;
+
+    /** When true, assertReady() throws on any diagnostic. */
+    private bool $strictNist = false;
 
     private HashVerifier $hashVerifier;
 
@@ -122,7 +131,7 @@ final class PasswordPolicy
      * Keys: min_length, max_length, hash_algorithm ('bcrypt', 'argon2id'…),
      * max_bytes (a number overrides hash_algorithm's limit; null leaves it), leet_speak,
      * history, history_limit, context_words (a list), context_min_word_length,
-     * context_substrings.
+     * context_substrings, strict_nist.
      *
      * @param  array<string, mixed>  $config
      *
@@ -132,7 +141,7 @@ final class PasswordPolicy
     {
         $allowed = [
             'min_length', 'max_length', 'hash_algorithm', 'max_bytes', 'leet_speak', 'history', 'history_limit',
-            'context_words', 'context_min_word_length', 'context_substrings',
+            'context_words', 'context_min_word_length', 'context_substrings', 'strict_nist',
         ];
         self::rejectUnknownKeys($config, $allowed);
 
@@ -191,6 +200,9 @@ final class PasswordPolicy
                 ? $policy->withContextSubstrings()
                 : $policy->withoutContextSubstrings();
         }
+        if (array_key_exists('strict_nist', $config)) {
+            $policy = self::boolFrom($config, 'strict_nist') ? $policy->withStrictNist() : $policy->withoutStrictNist();
+        }
 
         $policy->assertConsistent();
 
@@ -224,21 +236,95 @@ final class PasswordPolicy
     }
 
     /**
+     * Settings that keep some or every user below what NIST SP 800-63B asks
+     * verifiers to allow. Never throws, never reads a blocklist and never
+     * uses the network, so it is safe to call anywhere (a health check, a
+     * console command). withStrictNist() turns any of these into an error.
+     *
+     * - byte_limit_below_nist_maximum (Warning): a byte limit under 256, so
+     *   some script can't reach 64 characters. bcrypt's 72 bytes hold 72
+     *   ASCII letters but only 36 Arabic letters or 18 emoji. The params
+     *   latin_characters, arabic_characters and emoji_characters count
+     *   characters of 1, 2 and 4 UTF-8 bytes (an accented Latin letter such
+     *   as "é" takes 2, a flag emoji 8), capped at maxLength().
+     * - max_length_below_nist (Error): a maximum under 64 characters.
+     *
+     * @return list<Diagnostic>
+     */
+    public function diagnostics(): array
+    {
+        $found = [];
+
+        if ($this->maxBytes !== null && $this->maxBytes < self::NIST_MAX_LENGTH_FLOOR * self::MAX_UTF8_BYTES) {
+            // What fits under both limits, for characters of one UTF-8 width:
+            // 1 byte (ASCII), 2 (Arabic), 4 (an emoji of one code point).
+            $latin = $this->charactersThatFit(1);
+            $arabic = $this->charactersThatFit(2);
+            $emoji = $this->charactersThatFit(self::MAX_UTF8_BYTES);
+
+            $found[] = new Diagnostic(
+                Diagnostic::BYTE_LIMIT_BELOW_NIST_MAXIMUM,
+                Severity::Warning,
+                "The byte limit of {$this->maxBytes} bytes lets some passwords hold fewer than the "
+                .self::NIST_MAX_LENGTH_FLOOR.' characters NIST SP 800-63B asks verifiers to allow: '
+                ."{$latin} ASCII letters fit, but only {$arabic} Arabic letters or {$emoji} emoji. "
+                .'Hash with Argon2id, or pre-hash before bcrypt and remove the byte limit with withoutMaxBytes().',
+                [
+                    'max_bytes' => $this->maxBytes,
+                    'latin_characters' => $latin,
+                    'arabic_characters' => $arabic,
+                    'emoji_characters' => $emoji,
+                ],
+            );
+        }
+
+        if ($this->maxLength < self::NIST_MAX_LENGTH_FLOOR) {
+            $found[] = new Diagnostic(
+                Diagnostic::MAX_LENGTH_BELOW_NIST,
+                Severity::Error,
+                "The maximum length of {$this->maxLength} characters is below the ".self::NIST_MAX_LENGTH_FLOOR
+                .' NIST SP 800-63B asks verifiers to allow.',
+                ['max_length' => $this->maxLength],
+            );
+        }
+
+        return $found;
+    }
+
+    /** How many characters of one UTF-8 width fit under both maxLength and maxBytes. */
+    private function charactersThatFit(int $bytesPerCharacter): int
+    {
+        $byBytes = $this->maxBytes === null ? $this->maxLength : intdiv($this->maxBytes, $bytesPerCharacter);
+
+        return min($this->maxLength, $byBytes);
+    }
+
+    /**
      * Throws InvalidConfiguration unless the policy can check passwords:
      * limits that some password can meet, and a blocklist or breach check
-     * (or an explicit withoutScreening()). Call it at boot to fail early;
-     * check() and checkQuick() call it too.
+     * (or an explicit withoutScreening()), and, with withStrictNist(), no
+     * diagnostics. Call it at boot to fail early; check() and checkQuick()
+     * call it too.
      */
     public function assertReady(): void
     {
         $this->assertConsistent();
 
+        $diagnostics = $this->strictNist ? $this->diagnostics() : [];
+        $strictProblems = $diagnostics === [] ? '' : 'The password policy falls short of NIST SP 800-63B, '
+            .'and withStrictNist() is on: '
+            .implode(' ', array_map(fn (Diagnostic $d) => "[{$d->code}] {$d->message}", $diagnostics));
+
         if ($this->blocklist === null && $this->breachRule === null && ! $this->screeningWaived) {
-            throw new InvalidConfiguration(
+            throw new InvalidConfiguration(rtrim(
                 'The password policy has no blocklist and no breach check, which NIST SP 800-63B requires. '
                 .'Add one with withBlocklist() or withBreachCheck(), or call withoutScreening() to accept the risk '
-                .'(for example in tests).'
-            );
+                .'(for example in tests). '.$strictProblems
+            ));
+        }
+
+        if ($strictProblems !== '') {
+            throw new InvalidConfiguration($strictProblems);
         }
     }
 
@@ -518,6 +604,23 @@ final class PasswordPolicy
     public function withoutScreening(): self
     {
         return $this->with(fn (self $p) => $p->screeningWaived = true);
+    }
+
+    /**
+     * Make assertReady(), warmUp(), check() and checkQuick() throw
+     * InvalidConfiguration while diagnostics() finds anything, warnings
+     * included. Off by default: bcrypt is PHP's PASSWORD_DEFAULT, and its
+     * 72-byte limit is a warning.
+     */
+    public function withStrictNist(): self
+    {
+        return $this->with(fn (self $p) => $p->strictNist = true);
+    }
+
+    /** Turn strict NIST mode off again (the default): diagnostics() still reports. */
+    public function withoutStrictNist(): self
+    {
+        return $this->with(fn (self $p) => $p->strictNist = false);
     }
 
     /** Use the app's own hasher for history checks instead of password_verify(). */

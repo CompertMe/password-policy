@@ -243,6 +243,45 @@ $ok = password_verify(PasswordPolicy::normalize($password), $hash);
 > [!NOTE]
 > On a server without `intl`, the polyfill's Unicode data is a little older, and a few rare sequences (some Hangul and newer Arabic-script marks) normalize differently. Use the same setup on every server that hashes or verifies, and prefer `intl`.
 
+### Bcrypt and NIST's 64 characters
+
+NIST asks verifiers to allow passwords of at least 64 characters. Bcrypt's 72-byte limit holds 72 ASCII letters, but only 36 Arabic letters, 24 Chinese or Japanese characters, or 18 emoji, so on bcrypt some users can't reach 64. Two ways out:
+
+- **Hash with Argon2id** (`PASSWORD_ARGON2ID`), which has no byte limit.
+- **Pre-hash before bcrypt**, so bcrypt always sees a short, fixed-size string. The package never hashes, so this is your app's job (the Laravel bridge plans to do it for you). Pre-hash in both places, when you hash and when you verify, and then remove the byte limit, since bcrypt no longer sees the password itself. Call `withoutMaxBytes()` after `withHashAlgorithm('bcrypt')`, because setting the algorithm brings the 72-byte limit back. In `fromArray()`, leave `hash_algorithm` out, since `'max_bytes' => null` keeps the algorithm's limit.
+
+  ```php
+  $policy = $policy->withHashAlgorithm('bcrypt')->withoutMaxBytes();  // only when you pre-hash
+  ```
+
+`diagnostics()` lists the settings that fall short, without throwing, so you can log them or show them in a health check:
+
+```php
+foreach ($policy->diagnostics() as $diagnostic) {
+    $diagnostic->code;      // 'byte_limit_below_nist_maximum'
+    $diagnostic->severity;  // Severity::Warning
+    $diagnostic->params;    // ['max_bytes' => 72, 'latin_characters' => 72, 'arabic_characters' => 36, 'emoji_characters' => 18]
+    $diagnostic->message;   // an English sentence for your logs
+}
+```
+
+| Code | Severity | When | Params |
+| --- | --- | --- | --- |
+| `byte_limit_below_nist_maximum` | Warning | A byte limit under 256, the room 64 four-byte characters need | `max_bytes`, `latin_characters`, `arabic_characters`, `emoji_characters` |
+| `max_length_below_nist` | Error | A maximum under 64 characters | `max_length` |
+
+The three `*_characters` params count characters of one UTF-8 width: 1 byte for `latin_characters` (ASCII), 2 for `arabic_characters`, and 4 for `emoji_characters` (an emoji of one code point). An accented letter such as `é` takes 2 bytes, and a flag emoji takes 8. Each count is also capped at `maxLength()`, so with bcrypt and a maximum of 32 all three are at most 32.
+
+To refuse such settings outright, turn on strict mode: `assertReady()`, `warmUp()`, `check()` and `checkQuick()` then throw `InvalidConfiguration` naming each diagnostic. It is off by default, since bcrypt is PHP's `PASSWORD_DEFAULT`.
+
+```php
+$policy = $policy->withStrictNist();
+```
+
+When a byte limit is set, `maxLength()` alone overstates what fits. Build the length hint from both limits: for characters of one width, the most that fit is `min(maxLength(), intdiv(maxBytes(), width))`. With bcrypt and the default maximum, that gives "up to 72 English letters or 36 Arabic letters". A limit of 256 bytes or more gives no diagnostic but still caps 4-byte characters at `intdiv(maxBytes(), 4)`, so use the same formula there.
+
+If the policy has no blocklist and no breach check, strict mode adds its diagnostics to that error instead of hiding them.
+
 ### Messages in English and Arabic
 
 ```php
@@ -286,10 +325,11 @@ For another language, use `Messages::from([...])` with a `'*'` entry, used for a
 | `withBlocklist(Blocklist, Blocklist ...)` / `withoutBlocklist()` | none | See [Blocklists](#blocklists). |
 | `withBreachCheck(BreachChecker, OnUnavailable, int = 1)` / `withoutBreachCheck()` | none | See [Breach check](#breach-check-have-i-been-pwned). |
 | `withoutScreening()` | off | Allow checking with no blocklist and no breach check. Not NIST; meant for tests. |
+| `withStrictNist()` / `withoutStrictNist()` | off | Throw while `diagnostics()` finds anything. See [Bcrypt and NIST's 64 characters](#bcrypt-and-nists-64-characters). |
 | `withHashVerifier(HashVerifier)` | `password_verify()` | Use your framework's hasher for history. |
 | `withRule(Rule)` / `withSlowRule(Rule)` | none | Add your own rule. See [Extending](#extending). |
 
-Read the limits back with `minLength()`, `maxLength()` and `maxBytes()`. `assertReady()` checks the configuration cheaply (every check calls it); `warmUp()` does that and also loads every blocklist, so call it once at boot.
+Read the limits back with `minLength()`, `maxLength()` and `maxBytes()`, and the settings that fall short of NIST with `diagnostics()`. `assertReady()` checks the configuration cheaply (every check calls it); `warmUp()` does that and also loads every blocklist, so call it once at boot.
 
 ### From a config array
 
@@ -305,6 +345,7 @@ $policy = PasswordPolicy::fromArray([
     'context_words' => ['Acme Widgets'],
     'context_min_word_length' => 4,
     'context_substrings' => false,
+    'strict_nist' => false,
 ])
     ->withBlocklist($blocklist)
     ->withBreachCheck($hibp, OnUnavailable::from($config['on_unavailable']));
@@ -395,5 +436,7 @@ $policy = PasswordPolicy::recommended()->withoutScreening();
 > $policy = $policy->withHashAlgorithm(PASSWORD_DEFAULT);   // bcrypt: 72-byte limit
 > $policy = $policy->withHashAlgorithm(PASSWORD_ARGON2ID);  // Argon2: no limit needed
 > ```
+>
+> The 72-byte limit keeps some users under NIST's 64 characters; see [Bcrypt and NIST's 64 characters](#bcrypt-and-nists-64-characters).
 >
 > The package can't detect your algorithm by itself, since it never hashes. Names (`'bcrypt'`, `'argon2id'`, and Laravel's `'argon'`) work too, which suits config files, and stay safe on a PHP built without Argon2, where the `PASSWORD_ARGON2*` constants don't exist.
