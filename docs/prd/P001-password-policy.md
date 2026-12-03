@@ -183,15 +183,15 @@ A PHP package that answers one question about a password: is it acceptable, and 
 
 Owner of every item: CompertMe.
 
-- Needs TDR: whole-password comparison as the default for user words, with substrings opt-in.
-- Needs TDR: Unicode normalization (NFC for length and hashing, a looser form for comparisons), and the normalizer polyfill as a hard dependency instead of the `intl` extension.
-- Needs TDR: no default for the breach-outage choice.
-- Needs TDR: refusing to check without screening.
-- Needs TDR: the byte limit taken from the hash algorithm, and the login-input check.
-- Needs TDR: the order of checks: broken input alone, then quick rules, then slow rules.
-- Needs TDR: codes and messages as part of the public API.
-- Needs TDR: a framework-free core, with framework bridges as separate packages.
-- Needs TDR: rules stay stateless, so the breach outcome is returned with the result and never stored on the policy (S29).
+- TDR-008: user words compared with the whole password by default (in force)
+- TDR-002: Unicode normalization, with intl or the polyfill (in force)
+- TDR-003: explicit screening and a required outage choice (in force)
+- TDR-003: explicit screening and a required outage choice (in force)
+- TDR-004: byte limit from the hash algorithm, login-input checks, NIST diagnostics (in force)
+- TDR-005: check order: broken input, quick rules, slow rules (in force)
+- TDR-006: violation codes and params are public API (in force)
+- TDR-001: framework-free core, framework bridges as separate packages (in force)
+- TDR-007: stateless rules, the breach outcome is returned (in force)
 - Needs TDR: pre-hashing before bcrypt, in the Laravel bridge (S29).
 
 ## Open questions
