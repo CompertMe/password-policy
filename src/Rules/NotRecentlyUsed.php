@@ -52,9 +52,8 @@ final class NotRecentlyUsed implements Rule
      * hashes per kept hash, one for plain ASCII.
      *
      * Hashes are trimmed first (a CHAR column pads them with spaces) and empty
-     * ones skipped. password_verify() accepts every crypt() format, including
-     * old DES hashes that only look at the first 8 characters, so pass only
-     * the hashes the app made itself.
+     * ones skipped. The default NativeHashVerifier matches only bcrypt and
+     * Argon2 hashes, never old crypt() formats such as DES.
      */
     public function check(#[SensitiveParameter] string $password, UserContext $context = new UserContext): ?Violation
     {

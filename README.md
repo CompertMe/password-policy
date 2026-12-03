@@ -116,7 +116,7 @@ $policy = $policy->withContextWords([config('app.name'), 'Acme Widgets']);
 
 They are matched like user words: `Acme Widgets` and `acme-widgets` are rejected by default, `acmewidgets2026` only with `withContextSubstrings()`. Prefer names to generic words such as `password` or `portal`, which in substring mode would reject good passphrases. OWASP ASVS 5.0 (6.1.2) asks you to document this list.
 
-**Hashes** are compared with `password_verify()`. Spaces around a hash are trimmed (a `CHAR` column pads them) and blank ones skipped. Of the rest, only the first 10 are checked (current first, then the most recent), since each costs a slow hash, up to three for a password with accents (as typed, NFC and NFD); change it with `withHistoryLimit()`. Pass only hashes your app made: `password_verify()` also accepts old `crypt()` formats such as DES, which ignore everything after 8 characters.
+**Hashes** are compared with `password_verify()`. Spaces around a hash are trimmed (a `CHAR` column pads them) and blank ones skipped. Of the rest, only the first 10 are checked (current first, then the most recent), since each costs a slow hash, up to three for a password with accents (as typed, NFC and NFD); change it with `withHistoryLimit()`. Only bcrypt (`$2y$`, and the `$2a$` and `$2b$` that Node libraries make) and Argon2 hashes can match; any other hash, such as an old `crypt()` DES hash that ignores everything after 8 characters, never does.
 
 Both are optional, and nulls or empty strings are skipped. Anything other than text, `Stringable` or null throws `InvalidConfiguration`. Words that aren't valid UTF-8 (a Latin-1 database column, say) are read as Windows-1252, and each word value is cut at 1,024 bytes so a huge profile field can't slow checks down.
 
