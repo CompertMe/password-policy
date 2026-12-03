@@ -48,3 +48,4 @@
 | Date | Change |
 | --- | --- |
 | 2026-12-03 | P001 added and accepted: one PRD for the whole package, including the P0 changes (P001-R29 to P001-R42) |
+| 2026-12-03 | P001 Related line corrected, approved by CompertMe: P001-R17 and P001-R29 to P001-R42 are built (commits 0e54e79 and 431d2bb). No rule changed |

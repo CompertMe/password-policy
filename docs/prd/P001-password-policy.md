@@ -6,8 +6,8 @@
 | Status | Accepted |
 | Area | The whole package |
 | Created | 2026-12-03 |
-| Related | Laravel support: a separate package (P001-Q3). P0 review notes, 2026-12-03 (S29): P001-R17 and P001-R29 to P001-R42 describe changes not built yet |
-| Approved by | CompertMe, 2026-12-03 |
+| Related | Laravel support: a separate package (P001-Q3). P0 review notes, 2026-12-03 (S29): P001-R17 and P001-R29 to P001-R42 are built (commits 0e54e79 and 431d2bb) |
+| Approved by | CompertMe, 2026-12-03; Related corrected 2026-12-03 |
 
 ## Context
 
