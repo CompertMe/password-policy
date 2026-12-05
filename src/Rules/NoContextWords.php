@@ -34,6 +34,8 @@ use SensitiveParameter;
  *   plus any password that contains a word anywhere. Also rejects "mona2026xyz", but may reject
  *   good passphrases: an email at example.com blocks every password with
  *   "example" in it.
+ *
+ * @internal Built by PasswordPolicy; not part of the public API and may change in any release. Its CODE string is public (TDR-009).
  */
 final class NoContextWords implements Rule
 {

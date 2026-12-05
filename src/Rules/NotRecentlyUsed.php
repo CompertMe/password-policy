@@ -28,6 +28,8 @@ use SensitiveParameter;
  * Each comparison runs the slow hash on purpose, so only the first $limit
  * hashes are checked (current first, then the most recent), however many the
  * app passes: a long list would turn one form submit into hundreds of hashes.
+ *
+ * @internal Built by PasswordPolicy; not part of the public API and may change in any release. Its CODE string is public (TDR-009).
  */
 final class NotRecentlyUsed implements Rule
 {

@@ -15,6 +15,8 @@ use SensitiveParameter;
  * Broken bytes can't be counted, compared or normalized reliably, and the
  * same "password" might not be typeable again. The policy runs this right
  * after the raw size check, before every other rule.
+ *
+ * @internal Built by PasswordPolicy; not part of the public API and may change in any release. Its CODE string is public (TDR-009).
  */
 final class ValidEncoding implements Rule
 {

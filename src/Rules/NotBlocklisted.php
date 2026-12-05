@@ -22,6 +22,8 @@ use SensitiveParameter;
  *
  * With normalizers, each normalized version is checked too, so "p@ssw0rd"
  * is caught by a list that holds "password".
+ *
+ * @internal Built by PasswordPolicy; not part of the public API and may change in any release. Its CODE string is public (TDR-009).
  */
 final class NotBlocklisted implements Rule
 {

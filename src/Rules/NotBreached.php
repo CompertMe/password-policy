@@ -26,6 +26,8 @@ use SensitiveParameter;
  * When the checker can't answer, the app's choice decides: Allow lets the
  * password through, Reject refuses it with its own code so the app can say
  * "try again in a moment".
+ *
+ * @internal Built by PasswordPolicy; not part of the public API and may change in any release. Its CODE string is public (TDR-009).
  */
 final class NotBreached implements Rule
 {

@@ -17,6 +17,8 @@ use SensitiveParameter;
  * Length is counted in characters, not bytes: "كلمة" is 4 characters even
  * though it takes 8 bytes. NIST SP 800-63B rev 4 asks for 15 characters when
  * the password is the only factor, and 8 when it is used with MFA.
+ *
+ * @internal Built by PasswordPolicy; not part of the public API and may change in any release. Its CODE string is public (TDR-009).
  */
 final class MinLength implements Rule
 {
