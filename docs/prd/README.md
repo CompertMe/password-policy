@@ -32,13 +32,14 @@
 
 | ID | Title | Area | Status |
 | --- | --- | --- | --- |
-| [P001](P001-password-policy.md) | Password policy | The whole package | Accepted |
+| [P001](P001-password-policy.md) | Password policy | The whole package | Accepted, amended by P002 |
+| [P002](P002-repeated-and-sequential-characters.md) | Repeated and sequential characters | Blocklist and quick rules | Accepted |
 
 ## Glossary
 
 | Term | Meaning |
 | --- | --- |
-| Quick rules | Length, blocklist, user words and the app's own quick rules; they run on every check, including the live check (P001-R22) |
+| Quick rules | Length, blocklist, user words, the run rule when on, and the app's own quick rules; they run on every check, including the live check (P002-R13) |
 | Slow rules | History, the breach check and the app's own slow rules; they run only after every quick rule passed (P001-R21) |
 | Screening | Comparing a password with a blocklist or a breach service; a check refuses to run without it unless waived (P001-R2) |
 | Legacy login ceilings | Looser limits for passwords set before the current limits, used only at login (P001-R32) |
@@ -49,3 +50,4 @@
 | --- | --- |
 | 2026-12-03 | P001 added and accepted: one PRD for the whole package, including the P0 changes (P001-R29 to P001-R42) |
 | 2026-12-03 | P001 Related line corrected, approved by CompertMe: P001-R17 and P001-R29 to P001-R42 are built (commits 0e54e79 and 431d2bb). No rule changed |
+| 2026-12-05 | P002 added and accepted: the pattern blocklist and the opt-in run rule. Amends P001 (R1, R22) and replaces the answer to P001-Q5 |
