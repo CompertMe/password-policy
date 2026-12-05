@@ -4,6 +4,7 @@
 
 *A framework-agnostic password policy for PHP, following NIST SP 800-63B rev 4.*
 
+[![Packagist version](https://img.shields.io/packagist/v/compertme/password-policy?style=flat-square&logo=packagist&logoColor=white)](https://packagist.org/packages/compertme/password-policy)
 [![PHP 8.2+](https://img.shields.io/badge/PHP-8.2%2B-777BB4?style=flat-square&logo=php&logoColor=white)](composer.json)
 [![NIST SP 800-63B rev 4](https://img.shields.io/badge/NIST-SP%20800--63B%20rev%204-0B3D91?style=flat-square)](https://pages.nist.gov/800-63-4/sp800-63b.html)
 [![Tested with Pest](https://img.shields.io/badge/tested%20with-Pest-F472B6?style=flat-square)](https://pestphp.com)
