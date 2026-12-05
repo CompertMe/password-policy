@@ -2,6 +2,10 @@
 
 All notable changes to this package are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Violation codes and their params are public API (TDR-006): a change to them is a breaking change.
 
+## [1.0.1] - 2026-12-05
+
+No code changes: the same code as 1.0.0, released from a cleaned-up commit history.
+
 ## [1.0.0] - 2026-12-05
 
 First release. Requirements: [P001](https://github.com/CompertMe/password-policy/blob/v1.0.0/docs/prd/P001-password-policy.md) and [P002](https://github.com/CompertMe/password-policy/blob/v1.0.0/docs/prd/P002-repeated-and-sequential-characters.md); technical decisions: [TDR-001 to TDR-009](https://github.com/CompertMe/password-policy/blob/v1.0.0/docs/tdr/README.md).
@@ -26,4 +30,5 @@ First release. Requirements: [P001](https://github.com/CompertMe/password-policy
 - `fromArray()` for config arrays, strict about unknown keys and types.
 - Your own rules with `withRule()` and `withSlowRule()`.
 
+[1.0.1]: https://github.com/CompertMe/password-policy/releases/tag/v1.0.1
 [1.0.0]: https://github.com/CompertMe/password-policy/releases/tag/v1.0.0
