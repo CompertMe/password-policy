@@ -7,7 +7,7 @@
 | Area | Blocklist and quick rules |
 | Created | 2026-12-05 |
 | Related | Amends P001 (R1, R22). Replaces the answer to P001-Q5 (P002-Q1) |
-| Approved by | CompertMe, 2026-12-05; sources corrected 2026-12-05 |
+| Approved by | CompertMe, 2026-12-05; sources corrected 2026-12-05; P002-R1 wording corrected 2026-12-05 |
 
 ## Context
 
@@ -21,7 +21,7 @@ The package ships a blocklist that recognizes repeated and sequential passwords 
 
 **The pattern blocklist**
 
-- **P002-R1** The package offers a blocklist that holds every password that is, as a whole, one character repeated, such as `aaaa`, `7777` or `ممممم`; any character counts (P002-Q1, P002-Q2).
+- **P002-R1** The package offers a blocklist that holds every password whose folded form (P002-R3) is, as a whole, one character repeated, such as `aaaa`, `7777` or `ممممم`; any character counts, though one that folds to two letters, such as `æ` to `ae`, no longer forms a repeat (P002-Q1, P002-Q2, P001-R10).
 - **P002-R2** The same blocklist holds every password that is, as a whole, a run of printable ASCII characters (space to `~`) where each character is one more than the one before, or each is one less, such as `abcd`, `4321` or `zyx` (P002-Q2).
 - **P002-R3** It is compared like any other blocklist, so case, leet speak and the other forms in P001-R10 are folded first: `ABCD` and `@@@@` are on it (P001-R10).
 - **P002-R4** The app adds it like any other list; the policy doesn't use it until the app does (P002-Q1).

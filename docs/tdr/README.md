@@ -33,9 +33,10 @@
 | [TDR-003](TDR-003-explicit-screening.md) | Explicit screening and a required outage choice | Security | Accepted |
 | [TDR-004](TDR-004-byte-limit.md) | Byte limit from the hash algorithm, login-input checks, NIST diagnostics | Security | Accepted |
 | [TDR-005](TDR-005-check-order.md) | Check order: broken input, quick rules, slow rules | Architecture | Accepted |
-| [TDR-006](TDR-006-codes-public-api.md) | Violation codes and params are public API | API | Accepted |
+| [TDR-006](TDR-006-codes-public-api.md) | Violation codes and params are public API | API | Accepted, amended by TDR-009 |
 | [TDR-007](TDR-007-stateless-rules.md) | Stateless rules: the breach outcome is returned | Architecture | Accepted |
 | [TDR-008](TDR-008-user-word-matching.md) | User-word matching: compare the whole password | Rules | Accepted |
+| [TDR-009](TDR-009-public-api.md) | The public API frozen by 1.0.0 | API | Accepted |
 
 ## Stack at a glance
 
@@ -50,3 +51,4 @@
 | Date | Change |
 | --- | --- |
 | 2026-12-03 | TDR-001 to TDR-008 added and accepted, from the "Needs TDR" items of P001 |
+| 2026-12-05 | TDR-009 added and accepted: the public API frozen by 1.0.0; amends TDR-006 |

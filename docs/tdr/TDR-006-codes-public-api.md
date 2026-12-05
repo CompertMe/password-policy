@@ -6,7 +6,7 @@
 | Status | Accepted |
 | Area | API |
 | Created | 2026-12-03 |
-| Related | P001 (P001-R1, P001-R25) |
+| Related | P001 (P001-R1, P001-R25). Amended by TDR-009 (Decision: eleven codes, and the rest of the public API) |
 | Approved by | CompertMe, 2026-12-03 |
 
 ## Context
