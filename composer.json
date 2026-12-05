@@ -4,6 +4,16 @@
     "type": "library",
     "license": "MIT",
     "keywords": ["password", "validation", "nist", "security", "password-policy"],
+    "homepage": "https://github.com/CompertMe/password-policy",
+    "authors": [
+        {"name": "Hesham Ghoniem", "role": "Developer"},
+        {"name": "CompertMe", "homepage": "https://github.com/CompertMe"}
+    ],
+    "support": {
+        "issues": "https://github.com/CompertMe/password-policy/issues",
+        "source": "https://github.com/CompertMe/password-policy",
+        "security": "https://github.com/CompertMe/password-policy/security/policy"
+    },
     "require": {
         "php": "^8.2",
         "ext-filter": "*",
