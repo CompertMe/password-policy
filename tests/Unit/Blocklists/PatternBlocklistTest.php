@@ -7,7 +7,7 @@ use CompertMe\PasswordPolicy\Exceptions\InvalidConfiguration;
 use CompertMe\PasswordPolicy\OnUnavailable;
 use CompertMe\PasswordPolicy\PasswordPolicy;
 
-it('holds every line of the repeated and sequential files apps used to keep', function () {
+it('holds every line of the repeated and sequential pattern files', function () {
     // The files: each printable ASCII character repeated 1 to 59 times (5,605 lines),
     // and every rising or falling printable ASCII run of 1 to 59 characters (7,693 lines).
     $lines = [];
