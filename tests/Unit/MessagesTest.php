@@ -6,6 +6,7 @@ use CompertMe\PasswordPolicy\Result;
 use CompertMe\PasswordPolicy\Rules\MaxBytes;
 use CompertMe\PasswordPolicy\Rules\MaxLength;
 use CompertMe\PasswordPolicy\Rules\MinLength;
+use CompertMe\PasswordPolicy\Rules\NoCharacterRuns;
 use CompertMe\PasswordPolicy\Rules\NoContextWords;
 use CompertMe\PasswordPolicy\Rules\NoNulCharacter;
 use CompertMe\PasswordPolicy\Rules\NotBlocklisted;
@@ -25,6 +26,7 @@ function builtInCodes(): array
         NoNulCharacter::CODE,
         NotBlocklisted::CODE,
         NoContextWords::CODE,
+        NoCharacterRuns::CODE,
         NotRecentlyUsed::CODE,
         NotBreached::CODE,
         NotBreached::CODE_UNAVAILABLE,

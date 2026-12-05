@@ -149,6 +149,7 @@ function researchLiveViolations(): array
     $collect(PasswordPolicy::recommended()->withBlocklist(new InMemoryBlocklist(['mona hassan lives here']))
         ->check('mona hassan lives here', new UserContext(words: ['Mona Hassan lives here']))->violations());
     $collect(unscreened()->check(GOOD, new UserContext(hashes: [testHash(GOOD)]))->violations());
+    $collect(unscreened()->withCharacterRuns()->check('a long passphrase 1234')->violations());
     $collect(unscreened()->withBreachCheck(spyBreachChecker(times: 3), OnUnavailable::Reject)->check(GOOD)->violations());
     $collect(unscreened()->withBreachCheck(spyBreachChecker(down: true), OnUnavailable::Reject)->check(GOOD)->violations());
 

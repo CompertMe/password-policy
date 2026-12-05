@@ -14,6 +14,7 @@ return [
     'invalid_encoding' => 'The password contains characters that could not be read. Please type it again.',
     'blocklisted' => 'This password is on a list of passwords that are easy to guess. Please choose a different one.',
     'context_word' => 'The password is too close to your name, email or other personal details, or to a name tied to this service.',
+    'character_run' => 'The password has :min or more repeated or sequential characters in a row. Please choose a different one.',
     'recently_used' => 'You have used this password recently. Please choose a new one.',
     'breached' => 'This password has appeared in a known data breach. Please choose a different one.',
     'breach_check_unavailable' => 'We could not check this password right now. Please try again in a moment.',

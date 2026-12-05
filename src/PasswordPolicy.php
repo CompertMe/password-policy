@@ -11,6 +11,8 @@ use CompertMe\PasswordPolicy\Normalizers\LeetSpeak;
 use CompertMe\PasswordPolicy\Rules\MaxBytes;
 use CompertMe\PasswordPolicy\Rules\MaxLength;
 use CompertMe\PasswordPolicy\Rules\MinLength;
+use CompertMe\PasswordPolicy\Blocklists\PatternBlocklist;
+use CompertMe\PasswordPolicy\Rules\NoCharacterRuns;
 use CompertMe\PasswordPolicy\Rules\NoContextWords;
 use CompertMe\PasswordPolicy\Rules\NoNulCharacter;
 use CompertMe\PasswordPolicy\Rules\NotBlocklisted;
@@ -74,6 +76,9 @@ final class PasswordPolicy
     private ?NoContextWords $contextRule = null;
 
     private ?Blocklist $blocklist = null;
+
+    /** The opt-in run rule (withCharacterRuns()); null when off. */
+    private ?NoCharacterRuns $runRule = null;
 
     private ?NotBreached $breachRule = null;
 
@@ -150,7 +155,7 @@ final class PasswordPolicy
         $allowed = [
             'min_length', 'max_length', 'hash_algorithm', 'max_bytes', 'leet_speak', 'history', 'history_limit',
             'hashed_form', 'context_words', 'context_min_word_length', 'context_substrings', 'strict_nist',
-            'legacy_login_max_length', 'legacy_login_max_bytes',
+            'legacy_login_max_length', 'legacy_login_max_bytes', 'character_runs',
         ];
         self::rejectUnknownKeys($config, $allowed);
 
@@ -211,6 +216,10 @@ final class PasswordPolicy
             $policy = self::boolFrom($config, 'context_substrings')
                 ? $policy->withContextSubstrings()
                 : $policy->withoutContextSubstrings();
+        }
+        // null means "not set": the run rule stays off.
+        if (array_key_exists('character_runs', $config) && $config['character_runs'] !== null) {
+            $policy = $policy->withCharacterRuns(self::intFrom($config, 'character_runs'));
         }
         if (array_key_exists('strict_nist', $config)) {
             $policy = self::boolFrom($config, 'strict_nist') ? $policy->withStrictNist() : $policy->withoutStrictNist();
@@ -340,10 +349,14 @@ final class PasswordPolicy
             .'and withStrictNist() is on: '
             .implode(' ', array_map(fn (Diagnostic $d) => "[{$d->code}] {$d->message}", $diagnostics));
 
-        if ($this->blocklist === null && $this->breachRule === null && ! $this->screeningWaived) {
+        // The pattern blocklist catches only "aaaa"-like passwords, so it doesn't count as a screen.
+        $screens = array_filter($this->blocklists(), fn (Blocklist $list) => ! $list instanceof PatternBlocklist);
+
+        if ($screens === [] && $this->breachRule === null && ! $this->screeningWaived) {
             throw new InvalidConfiguration(rtrim(
                 'The password policy has no blocklist and no breach check, which NIST SP 800-63B requires. '
-                .'Add one with withBlocklist() or withBreachCheck(), or call withoutScreening() to accept the risk '
+                .'Add one with withBlocklist() or withBreachCheck() (PatternBlocklist alone doesn\'t count), '
+                .'or call withoutScreening() to accept the risk '
                 .'(for example in tests). '.$strictProblems
             ));
         }
@@ -366,8 +379,7 @@ final class PasswordPolicy
     {
         $this->assertReady();
 
-        $lists = $this->blocklist instanceof AnyBlocklist ? $this->blocklist->lists() : array_filter([$this->blocklist]);
-        foreach ($lists as $list) {
+        foreach ($this->blocklists() as $list) {
             $list->contains('');
         }
     }
@@ -639,6 +651,26 @@ final class PasswordPolicy
     }
 
     /**
+     * Stricter than NIST: also reject a password that contains $min or more
+     * characters in a row that repeat ("aaaa") or rise or fall by one ("1234").
+     * At least 3; 4 by default, since at 3 words like "student" fail.
+     *
+     * @throws InvalidConfiguration When $min is below 3
+     */
+    public function withCharacterRuns(int $min = NoCharacterRuns::DEFAULT_MIN): self
+    {
+        $rule = new NoCharacterRuns($min);
+
+        return $this->with(fn (self $p) => $p->runRule = $rule);
+    }
+
+    /** Don't look for runs inside the password (the default). */
+    public function withoutCharacterRuns(): self
+    {
+        return $this->with(fn (self $p) => $p->runRule = null);
+    }
+
+    /**
      * Reject passwords on any of these lists (compared whole, never as a
      * part). Replaces the lists set before, so pass them all in one call:
      * withBlocklist($breached, $appWords). Cancels withoutScreening().
@@ -860,7 +892,31 @@ final class PasswordPolicy
             ...$normalizers,
         );
 
+        if ($this->runRule !== null) {
+            $rules[] = $this->runRule;
+        }
+
         return [...$rules, ...$this->quickRules];
+    }
+
+    /**
+     * The blocklists set, one by one.
+     *
+     * @return list<Blocklist>
+     */
+    private function blocklists(): array
+    {
+        return $this->blocklist === null ? [] : self::leaves($this->blocklist);
+    }
+
+    /**
+     * A list's own lists, all the way down: AnyBlocklist can hold another.
+     *
+     * @return list<Blocklist>
+     */
+    private static function leaves(Blocklist $list): array
+    {
+        return $list instanceof AnyBlocklist ? array_merge(...array_map(self::leaves(...), $list->lists())) : [$list];
     }
 
     /**
