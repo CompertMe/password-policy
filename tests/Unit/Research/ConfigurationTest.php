@@ -52,6 +52,8 @@ test('every with…() and without…() returns a new policy and leaves the origi
         'withContextMinWordLength' => fn () => [1],
         'withContextSubstrings' => fn () => [],
         'withoutContextSubstrings' => fn () => [],
+        'withCharacterRuns' => fn () => [3],
+        'withoutCharacterRuns' => fn () => [],
         'withBlocklist' => fn () => [new InMemoryBlocklist([GOOD])],
         'withoutBlocklist' => fn () => [],
         'withBreachCheck' => fn () => [spyBreachChecker(times: 9), OnUnavailable::Reject],

@@ -154,6 +154,21 @@ $policy = $policy->withBlocklist(
 
 Each `withBlocklist()` call replaces the lists set before, so pass them all in one call. Spaces around the password are also tried without, so ` password ` is caught by `password`; hashing still sees every space, and the minimum length doesn't count them.
 
+**Repeated and sequential passwords** need no file. `PatternBlocklist` holds every password that is, as a whole, one character repeated (`aaaa`, `7777`, `ممممم`) or printable ASCII rising or falling by one (`abcd`, `4321`, `zyx`), and is compared like any other list, so `ABCD` and `@@@@` are caught too:
+
+```php
+use CompertMe\PasswordPolicy\Blocklists\PatternBlocklist;
+
+$policy = $policy->withBlocklist(
+    new PatternBlocklist(),
+    new FileBlocklist('/path/to/common-passwords.txt'),
+);
+```
+
+It compares the whole password, so `aaaa123` is not on it. It doesn't count as screening on its own: with no other list and no breach check, `check()` still throws `InvalidConfiguration`.
+
+**Runs inside a password** are allowed by default, as NIST asks. `withCharacterRuns()` also rejects a password that contains 4 or more repeated or sequential characters in a row anywhere (`Summer1234!`), with the code `character_run`. Pass a different minimum, 3 at the lowest; at 3, everyday words such as `student` (`stu`) and `first` (`rst`) are rejected. Case and Arabic-Indic digits are folded first, so `ABCD` and `١٢٣٤` count. Keyboard rows such as `qwerty`, repeated groups such as `abcabc`, and other steps such as `2468` are not looked for; keep keyboard rows in your common-password list.
+
 `FileBlocklist` reads the file once per object, on the first lookup or `count()`, and keeps every entry (duplicates after folding count once). Expect tens of milliseconds and about 9 MB for a 100,000-line list of Latin text, and more for other scripts, with the `intl` extension; load it once per process where you can.
 
 > [!IMPORTANT]
@@ -232,7 +247,7 @@ History and the breach check are **slow rules**: they run only after every quick
 $policy->checkQuick($password, $context);
 ```
 
-Runs only the quick rules: length, blocklist, user words and your own `withRule()` rules. It skips history, the breach check and `withSlowRule()` rules.
+Runs only the quick rules: length, blocklist, user words, the run rule when `withCharacterRuns()` is on, and your own `withRule()` rules. It skips history, the breach check and `withSlowRule()` rules.
 
 > [!IMPORTANT]
 > Passing `checkQuick()` is not final. Call `check()` when the form is submitted. And keep your own quick rules cheap: they run on every call.
@@ -385,6 +400,7 @@ For another language, use `Messages::from([...])` with a `'*'` entry, used for a
 | `withContextWords(iterable)` | none | Words checked for every user, such as your service's name. |
 | `withContextMinWordLength(int)` | 4 | Ignore user words shorter than this (whole values always count). |
 | `withContextSubstrings()` / `withoutContextSubstrings()` | off | Also reject a user word found *inside* the password. |
+| `withCharacterRuns(int = 4)` / `withoutCharacterRuns()` | off | Also reject 4 or more repeated or sequential characters in a row anywhere (`aaaa`, `1234`). At least 3. See [Blocklists](#blocklists). |
 | `withBlocklist(Blocklist, Blocklist ...)` / `withoutBlocklist()` | none | See [Blocklists](#blocklists). |
 | `withBreachCheck(BreachChecker, OnUnavailable, int = 1)` / `withoutBreachCheck()` | none | See [Breach check](#breach-check-have-i-been-pwned). |
 | `withoutScreening()` | off | Allow checking with no blocklist and no breach check. Not NIST; meant for tests. |
@@ -409,6 +425,7 @@ $policy = PasswordPolicy::fromArray([
     'context_words' => ['Acme Widgets'],
     'context_min_word_length' => 4,
     'context_substrings' => false,
+    'character_runs' => null,          // a number turns on withCharacterRuns() with that minimum; null leaves it off
     'strict_nist' => false,
     'legacy_login_max_length' => null, // a number sets legacy login ceilings; null leaves none
     'legacy_login_max_bytes' => null,  // needs legacy_login_max_length
@@ -433,6 +450,7 @@ Every key is optional and keeps its `recommended()` value when missing. Since en
 | `too_short` | Fewer visible characters than the minimum (outer spaces and invisible characters don't count) | `min` |
 | `blocklisted` | On the blocklist | none |
 | `context_word` | Built from the user's words or the app-wide words | none |
+| `character_run` | Contains `min` or more repeated or sequential characters in a row, with `withCharacterRuns()` | `min` |
 | `recently_used` | Matches a hash in `UserContext` | none |
 | `breached` | Found in known breaches at least `minOccurrences` times | `times` |
 | `breach_check_unavailable` | Breach API down or its answer unreadable, with `OnUnavailable::Reject` | none |
