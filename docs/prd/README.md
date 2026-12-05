@@ -52,3 +52,4 @@
 | 2026-12-03 | P001 Related line corrected, approved by CompertMe: P001-R17 and P001-R29 to P001-R42 are built (commits 0e54e79 and 431d2bb). No rule changed |
 | 2026-12-05 | P002 added and accepted: the pattern blocklist and the opt-in run rule. Amends P001 (R1, R22) and replaces the answer to P001-Q5 |
 | 2026-12-05 | P002 sources corrected, approved by CompertMe: S2 no longer names another project's paths, and S3 is dropped. No rule changed |
+| 2026-12-05 | P002-R1 wording corrected, approved by CompertMe: it says the repeat is looked for in the folded form, as P002-R3 already did. No rule changed |
