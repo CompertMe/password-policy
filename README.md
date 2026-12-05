@@ -17,9 +17,6 @@ Checks a password against the rules NIST recommends today: **length**, a **block
 
 The package only answers *"is this password acceptable, and if not, why?"*. Hashing, storage and history stay in your app.
 
-> [!NOTE]
-> Work in progress: not released on Packagist yet.
-
 ## Features
 
 - **NIST defaults**: 15 to 128 characters, no composition rules, and a guard that refuses to run without the blocklist screening NIST requires.
@@ -40,7 +37,7 @@ The package only answers *"is this password acceptable, and if not, why?"*. Hash
 composer require compertme/password-policy
 ```
 
-Requires PHP 8.2 or newer with `mbstring`. Unicode normalization uses the `intl` extension when it is installed, and [symfony/polyfill-intl-normalizer](https://github.com/symfony/polyfill-intl-normalizer) otherwise, so it works everywhere.
+Requires PHP 8.2 or newer with `mbstring` and `filter`. Unicode normalization uses the `intl` extension when it is installed, and [symfony/polyfill-intl-normalizer](https://github.com/symfony/polyfill-intl-normalizer) otherwise, so it works everywhere.
 
 ## Usage
 
@@ -155,7 +152,7 @@ $policy = $policy->withBlocklist(
 
 Each `withBlocklist()` call replaces the lists set before, so pass them all in one call. Spaces around the password are also tried without, so ` password ` is caught by `password`; hashing still sees every space, and the minimum length doesn't count them.
 
-**Repeated and sequential passwords** need no file. `PatternBlocklist` holds every password that is, as a whole, one character repeated (`aaaa`, `7777`, `ممممم`) or printable ASCII rising or falling by one (`abcd`, `4321`, `zyx`), and is compared like any other list, so `ABCD` and `@@@@` are caught too:
+**Repeated and sequential passwords** need no file. `PatternBlocklist` holds every password whose folded form is, as a whole, one character repeated (`aaaa`, `7777`, `ممممم`) or printable ASCII rising or falling by one (`abcd`, `4321`, `zyx`), and is compared like any other list, so `ABCD` and `@@@@` are caught too. A letter that folds to two, such as `æ` to `ae`, no longer forms a repeat; `withCharacterRuns()` reads the password as typed too and catches it:
 
 ```php
 use CompertMe\PasswordPolicy\Blocklists\PatternBlocklist;
@@ -194,6 +191,12 @@ Whole-password matching catches `Summer2026` but not `Summer2026!`; the breach c
 
 ### Breach check (Have I Been Pwned)
 
+It needs a PSR-18 HTTP client and a PSR-17 factory. The example uses Guzzle:
+
+```bash
+composer require guzzlehttp/guzzle
+```
+
 ```php
 use CompertMe\PasswordPolicy\BreachCheckers\HaveIBeenPwned;
 use CompertMe\PasswordPolicy\OnUnavailable;
@@ -206,7 +209,7 @@ $hibp = new HaveIBeenPwned(
 $policy = $policy->withBreachCheck($hibp, OnUnavailable::Reject);
 ```
 
-Only the first 5 characters of the password's SHA-1 hash are sent, with padding requested, so neither the password nor the response size gives anything away ([k-anonymity](https://haveibeenpwned.com/API/v3#PwnedPasswords)). The NFC form is looked up, the one you hash. Any PSR-18 client works.
+Only the first 5 characters of the password's SHA-1 hash are sent ([k-anonymity](https://haveibeenpwned.com/API/v3#PwnedPasswords)), so the password never leaves your server; the service still sees that 5-character prefix. Padding is requested, so the response size doesn't hint at the answer either. The NFC form is looked up, the one you hash. Any PSR-18 client works.
 
 > [!TIP]
 > Set a short timeout on your HTTP client. PSR-18 has no timeout setting of its own, and a password form shouldn't hang on a slow API.
@@ -324,12 +327,36 @@ if ($ok && $input === LoginInput::AcceptedOverLimit) {
 
 NIST asks verifiers to allow passwords of at least 64 characters. Bcrypt's 72-byte limit holds 72 ASCII letters, but only 36 Arabic letters, 24 Chinese or Japanese characters, or 18 emoji, so on bcrypt some users can't reach 64. Two ways out:
 
-- **Hash with Argon2id** (`PASSWORD_ARGON2ID`), which has no byte limit.
-- **Pre-hash before bcrypt**, so bcrypt always sees a short, fixed-size string. The package never hashes, so this is your app's job (the Laravel bridge plans to do it for you). Pre-hash in both places, when you hash and when you verify, and then remove the byte limit, since bcrypt no longer sees the password itself. Call `withoutMaxBytes()` after `withHashAlgorithm('bcrypt')`, because setting the algorithm brings the 72-byte limit back. In `fromArray()`, leave `hash_algorithm` out, since `'max_bytes' => null` keeps the algorithm's limit.
+- **Hash with Argon2id** (`PASSWORD_ARGON2ID`), which has no byte limit. Prefer this one.
+- **Pre-hash before bcrypt**, so bcrypt always sees a short, fixed-size string. The package never hashes, so this is your app's job (the Laravel bridge plans to do it for you). Pre-hash in all three places: when you hash, when you verify at login, and in the history check, which otherwise compares the raw password with your pre-hashed hashes and misses every reuse. Use a keyed hash (HMAC with a secret pepper kept outside the database) and base64 its raw output, so bcrypt never sees a NUL byte:
 
   ```php
-  $policy = $policy->withHashAlgorithm('bcrypt')->withoutMaxBytes();  // only when you pre-hash
+  use CompertMe\PasswordPolicy\HashVerifier;
+
+  final class PrehashedBcrypt implements HashVerifier
+  {
+      public function __construct(#[\SensitiveParameter] private readonly string $pepper) {}
+
+      public function prehash(#[\SensitiveParameter] string $password): string
+      {
+          return base64_encode(hash_hmac('sha384', $password, $this->pepper, true));
+      }
+
+      public function verify(#[\SensitiveParameter] string $password, string $hash): bool
+      {
+          return password_verify($this->prehash($password), $hash);
+      }
+  }
+
+  $bcrypt = new PrehashedBcrypt($pepper);
+  $hash = password_hash($bcrypt->prehash(PasswordPolicy::normalize($password)), PASSWORD_BCRYPT);
+
+  $policy = $policy
+      ->withHashVerifier($bcrypt)                 // history checks pre-hash too
+      ->withHashAlgorithm('bcrypt')->withoutMaxBytes();  // bcrypt no longer sees the password itself
   ```
+
+  Call `withoutMaxBytes()` after `withHashAlgorithm('bcrypt')`, because setting the algorithm brings the 72-byte limit back. In `fromArray()`, leave `hash_algorithm` out, since `'max_bytes' => null` keeps the algorithm's limit. Losing the pepper locks every user out, so back it up like a key.
 
 `diagnostics()` lists the settings that fall short, without throwing, so you can log them or show them in a health check:
 
