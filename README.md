@@ -24,6 +24,7 @@ The package only answers *"is this password acceptable, and if not, why?"*. Hash
 
 - **NIST defaults**: 15 to 128 characters, no composition rules, and a guard that refuses to run without the blocklist screening NIST requires.
 - **Whole-password blocklist** from a file, an array or your own storage, with leet speak awareness (`p@ssw0rd` counts as `password`).
+- **Repeated and sequential passwords** (`aaaa`, `1234`) caught by `PatternBlocklist` with no file to ship, plus an opt-in rule for runs inside a password.
 - **User-specific words**: rejects a password that *is* the user's name, email or company, with an opt-in stricter mode that looks inside the password.
 - **Password history** checked against your stored hashes, bcrypt or Argon2.
 - **Have I Been Pwned** check over any PSR-18 client, without the password ever leaving your server.
