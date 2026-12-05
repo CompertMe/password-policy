@@ -19,6 +19,8 @@ use SensitiveParameter;
  *
  * Compared after folding, so "ABCD" and Arabic-Indic "١٢٣٤" count. The
  * violation carries only the minimum, never the run, which is part of the password.
+ *
+ * @internal Built by PasswordPolicy; not part of the public API and may change in any release. Its CODE string is public (TDR-009).
  */
 final class NoCharacterRuns implements Rule
 {

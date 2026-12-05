@@ -23,6 +23,8 @@ use SensitiveParameter;
  * Both the password as typed and its NFC form must fit, since the package
  * can't know which one the app hashes. That can reject a rare password whose
  * NFC form would fit (36 "é" typed decomposed are 108 bytes, 72 after NFC).
+ *
+ * @internal Built by PasswordPolicy; not part of the public API and may change in any release. Its CODE string is public (TDR-009).
  */
 final class MaxBytes implements Rule
 {

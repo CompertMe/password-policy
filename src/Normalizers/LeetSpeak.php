@@ -19,6 +19,8 @@ use CompertMe\PasswordPolicy\Normalizer;
  * The policy hands this the folded (lower-case) password, so map keys must be
  * folded too: PasswordPolicy::withLeetSpeak() does that for you; when you
  * build a LeetSpeak yourself, use lower-case keys.
+ *
+ * @internal Used by PasswordPolicy::withLeetSpeak(); not part of the public API and may change in any release.
  */
 final class LeetSpeak implements Normalizer
 {

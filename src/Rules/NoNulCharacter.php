@@ -17,6 +17,8 @@ use SensitiveParameter;
  * so "secret\0anything" would unlock an account whose password is "secret".
  * The policy runs this among the input checks, before any other rule: raw
  * size, valid UTF-8, then this, then the character and byte limits.
+ *
+ * @internal Built by PasswordPolicy; not part of the public API and may change in any release. Its CODE string is public (TDR-009).
  */
 final class NoNulCharacter implements Rule
 {

@@ -485,8 +485,8 @@ it('replaces app-wide words on a second call', function () {
         ->and($policy->check('globex corp')->codes())->toBe(['context_word']);
 });
 
-it('checks only the most recent hashes, ten by default', function () {
-    // The match is the twelfth hash: past the default limit of ten.
+it('checks only the most recent hashes, up to the history limit', function () {
+    // The match is the twelfth hash: past the default limit of five.
     $hashes = [...array_map(fn (int $i) => testHash("older passphrase number {$i}"), range(1, 11)), testHash(GOOD)];
     $context = new UserContext(hashes: $hashes);
 

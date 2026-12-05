@@ -10,6 +10,8 @@ namespace CompertMe\PasswordPolicy;
  *
  * A normalizer never replaces the original: rules check the password as
  * typed and then each normalized version.
+ *
+ * @internal Used by PasswordPolicy::withLeetSpeak(); not part of the public API and may change in any release.
  */
 interface Normalizer
 {

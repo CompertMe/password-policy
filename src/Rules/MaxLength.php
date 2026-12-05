@@ -21,6 +21,8 @@ use SensitiveParameter;
  * Characters are counted after NFC, like MinLength, so "é" typed as one or
  * two code points counts the same. A raw byte budget is checked first, so a
  * huge input is rejected before it is normalized.
+ *
+ * @internal Built by PasswordPolicy; not part of the public API and may change in any release. Its CODE string is public (TDR-009).
  */
 final class MaxLength implements Rule
 {

@@ -144,7 +144,8 @@ final class PasswordPolicy
      * max_bytes (a number overrides hash_algorithm's limit; null leaves it), leet_speak,
      * history, history_limit, hashed_form ('nfc', 'typed', 'unknown'), context_words
      * (a list), context_min_word_length, context_substrings, strict_nist,
-     * legacy_login_max_length, legacy_login_max_bytes (null: none).
+     * legacy_login_max_length, legacy_login_max_bytes (null: none),
+     * character_runs (a minimum of 3 or more turns withCharacterRuns() on; null: off).
      *
      * @param  array<string, mixed>  $config
      *
@@ -512,7 +513,7 @@ final class PasswordPolicy
     /**
      * Also check the leet reading ("p@ssw0rd" as "password") against the
      * blocklist and user words. Pass your own map (character => the letter it
-     * stands for) to replace LeetSpeak::DEFAULT_MAP. Keys are compared with
+     * stands for) to replace the built-in map. Keys are compared with
      * the folded password, so "X" and "x", or "％" and "%", are the same key.
      *
      * @param  array<string, string>|null  $map
