@@ -30,7 +30,7 @@ The package only answers *"is this password acceptable, and if not, why?"*. Hash
 - **Unicode-aware**: lengths in characters after NFC as NIST asks, look-alike spellings caught in comparisons, and a byte limit for bcrypt.
 - **Messages in English and Arabic**, easy to override or extend.
 - **Immutable and strict**: every setting returns a new policy, and a typo in a config array throws instead of being ignored.
-- **No framework required**: plain PHP 8.2+, with a Laravel bridge planned.
+- **No framework required**: plain PHP 8.2+. For Laravel, use the [Laravel bridge](https://github.com/CompertMe/laravel-password-policy) (`compertme/laravel-password-policy`).
 
 ## Installation
 
@@ -329,7 +329,7 @@ if ($ok && $input === LoginInput::AcceptedOverLimit) {
 NIST asks verifiers to allow passwords of at least 64 characters. Bcrypt's 72-byte limit holds 72 ASCII letters, but only 36 Arabic letters, 24 Chinese or Japanese characters, or 18 emoji, so on bcrypt some users can't reach 64. Two ways out:
 
 - **Hash with Argon2id** (`PASSWORD_ARGON2ID`), which has no byte limit. Prefer this one.
-- **Pre-hash before bcrypt**, so bcrypt always sees a short, fixed-size string. The package never hashes, so this is your app's job (the Laravel bridge plans to do it for you). Pre-hash in all three places: when you hash, when you verify at login, and in the history check, which otherwise compares the raw password with your pre-hashed hashes and misses every reuse. Use a keyed hash (HMAC with a secret pepper kept outside the database) and base64 its raw output, so bcrypt never sees a NUL byte:
+- **Pre-hash before bcrypt**, so bcrypt always sees a short, fixed-size string. Neither this package nor the Laravel bridge hashes, so this is your app's job. Pre-hash in all three places: when you hash, when you verify at login, and in the history check, which otherwise compares the raw password with your pre-hashed hashes and misses every reuse. Use a keyed hash (HMAC with a secret pepper kept outside the database) and base64 its raw output, so bcrypt never sees a NUL byte:
 
   ```php
   use CompertMe\PasswordPolicy\HashVerifier;
@@ -553,3 +553,14 @@ $policy = PasswordPolicy::recommended()->withoutScreening();
 > The 72-byte limit keeps some users under NIST's 64 characters; see [Bcrypt and NIST's 64 characters](#bcrypt-and-nists-64-characters).
 >
 > The package can't detect your algorithm by itself, since it never hashes. Names (`'bcrypt'`, `'argon2id'`, and Laravel's `'argon'`) work too, which suits config files, and stay safe on a PHP built without Argon2, where the `PASSWORD_ARGON2*` constants don't exist.
+
+## Built by CompertMe
+
+<a href="https://compertme.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/compertme-logo-dark.svg">
+    <img alt="CompertMe" src=".github/assets/compertme-logo-light.svg" width="220">
+  </picture>
+</a>
+
+Built and maintained by [CompertMe](https://compertme.com).
