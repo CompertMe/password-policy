@@ -61,3 +61,7 @@ it('uses the hash verifier the app gives it', function () {
     expect($rule->check('second one', new UserContext(hashes: ['plain:first one', 'plain:second one'])))->not->toBeNull()
         ->and($verifier->calls)->toBe(['plain:first one', 'plain:second one']);
 });
+
+it('refuses a history limit below 1', function () {
+    new NotRecentlyUsed(limit: 0);
+})->throws(\CompertMe\PasswordPolicy\Exceptions\InvalidConfiguration::class, 'at least 1, 0 given');

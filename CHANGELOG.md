@@ -2,6 +2,19 @@
 
 All notable changes to this package are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Violation codes and their params are public API (TDR-006): a change to them is a breaking change.
 
+## [Unreleased]
+
+Both changes refuse a few new passwords that 1.0.1 accepted ([P003](docs/prd/P003-tatweel-and-digit-rollover.md)). Login checks, stored hashes and `blocklistForm()` don't change.
+
+### Changed
+
+- 0 follows 9 in a sequence, up and down: `PatternBlocklist` holds `123456789012345`, and `withCharacterRuns()` finds `7890` and `2109`.
+
+### Fixed
+
+- Arabic tatweel no longer counts toward the minimum length, nor do marks typed on it, or the Arabic presentation forms of a mark on its own (U+FE70 and the like): `محمد` with 11 tatweels is `too_short`.
+- Spaces next to a mark with no letter at either end no longer count toward the minimum length.
+
 ## [1.0.1] - 2026-12-05
 
 No code changes: the same code as 1.0.0, released from a cleaned-up commit history.

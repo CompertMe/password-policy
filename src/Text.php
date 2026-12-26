@@ -47,6 +47,9 @@ final class Text
         .'\x{0591}-\x{05BD}\x{05BF}\x{05C1}\x{05C2}\x{05C4}\x{05C5}\x{05C7}'
         .'\x{0610}-\x{061A}\x{064B}-\x{065F}\x{0670}\x{06D6}-\x{06DC}\x{06DF}-\x{06E4}\x{06E7}\x{06E8}\x{06EA}-\x{06ED}\x{08D3}-\x{08FF}';
 
+    /** Tatweel (kashida), and the Arabic presentation forms that draw a mark on a tatweel or on a space. */
+    private const ARABIC_PADDING = '\x{0640}\x{FC5E}-\x{FC63}\x{FCF2}-\x{FCF4}\x{FE70}-\x{FE72}\x{FE74}\x{FE76}-\x{FE7F}';
+
     /** Letters people type interchangeably, mapped to one form for comparing. */
     private const LOOK_ALIKES = [
         'ى' => 'ي', // Arabic alef maqsura and yeh
@@ -90,9 +93,10 @@ final class Text
 
     /**
      * The length that counts toward the minimum: characters after NFC, minus
-     * characters with no visible form, control characters, combining marks
-     * with no letter to sit on, and spaces at the start and end. Padding a
-     * short password with what nobody can see doesn't make it longer.
+     * characters with no visible form, control characters, tatweel, combining
+     * marks with no letter to sit on, and spaces at the start and end. Padding
+     * a short password with what nobody can see, or with what only stretches
+     * a word, doesn't make it longer.
      */
     public static function visibleLength(#[SensitiveParameter] string $text): int
     {
@@ -102,11 +106,16 @@ final class Text
 
         $visible = self::stripInvisible(self::nfc($text));
         $visible = (string) preg_replace('/\p{Cc}+/u', '', $visible);
-        $visible = self::trim($visible);
+        // Tatweel only stretches a word, and fold() removes it; a mark on it has no letter.
+        $visible = (string) preg_replace('/['.self::ARABIC_PADDING.']\p{M}*/u', '', $visible);
         // A mark at the start or after a space has no letter to sit on.
         $visible = (string) preg_replace('/(^|[\s\p{Z}])\p{M}+/u', '$1', $visible);
 
-        return mb_strlen($visible, 'UTF-8');
+        // Last, so what was removed above can't shield the spaces next to it.
+        $visible = self::trim($visible);
+
+        // Nothing but marks: newer ones that PCRE doesn't know as \p{M} yet are still in $visible.
+        return self::fold($visible) === '' ? 0 : mb_strlen($visible, 'UTF-8');
     }
 
     /**

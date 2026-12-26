@@ -38,6 +38,9 @@ it('knows a whole-password pattern', function (string $password, bool $listed) {
     'rising' => ['abcdefghijklmnop', true],
     'falling' => ['ponmlkjihgfedcba', true],
     'across symbols' => ['789:;<=>', true],
+    '0 after 9' => ['123456789012345', true],
+    '9 after 0, falling' => ['543210987654321', true],
+    '9 and 0 back and forth' => ['909090', false],
     'one letter off at the end' => ['abcdefghijklmnoq', false],
     'repeated, then one more' => ['aaaaaaaaaaaaaab', false],
     'rising, then falling' => ['abcba', false],
@@ -80,4 +83,9 @@ it('is not screening even inside nested lists', function () {
 
     expect(fn () => PasswordPolicy::recommended()->withBlocklist(new PatternBlocklist, $nested)->check(GOOD))
         ->toThrow(InvalidConfiguration::class);
+});
+
+it('reads invalid UTF-8 byte by byte: a repeated byte is a run, other high bytes are not', function () {
+    expect((new PatternBlocklist)->contains("\xFF\xFF\xFF"))->toBeTrue()
+        ->and((new PatternBlocklist)->contains("\xFF\xFE\xFD"))->toBeFalse();
 });

@@ -17,6 +17,8 @@ it('finds a run anywhere in the password, at 4 by default', function (string $pa
     'any script repeated' => ['كلمةممممسر', true],
     'a letter that folds to two' => ['prefix-ææææ-suffix', true],
     'upper case into punctuation' => ['pass-XYZ[-long-word', true],
+    '0 after 9' => ['Qx-7890-windmill', true],
+    '9 after 0, falling' => ['Qx-2109-windmill', true],
     'runs of 3 only' => ['student-first-define', false],
     'a step of two' => ['2468-two-four-six', false],
     'Arabic letters next to each other' => ['ابتث-كلمة', false],

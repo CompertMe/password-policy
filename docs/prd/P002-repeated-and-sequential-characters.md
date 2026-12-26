@@ -6,7 +6,7 @@
 | Status | Accepted |
 | Area | Blocklist and quick rules |
 | Created | 2026-12-05 |
-| Related | Amends P001 (R1, R22). Replaces the answer to P001-Q5 (P002-Q1) |
+| Related | Amends P001 (R1, R22). Replaces the answer to P001-Q5 (P002-Q1). Amended by P003 (R2) |
 | Approved by | CompertMe, 2026-12-05; sources corrected 2026-12-05; P002-R1 wording corrected 2026-12-05 |
 
 ## Context

@@ -140,7 +140,7 @@ NIST asks you to hash the NFC form, so that every spelling of the same password 
 $hash = password_hash(PasswordPolicy::normalize($password), PASSWORD_DEFAULT);
 ```
 
-Then tell the policy, so the history check tries one form instead of three: `$policy->withHashedForm(HashedForm::Nfc)`. If your users' hashes were made from the password as typed, keep doing that everywhere and use `HashedForm::Typed`. Normalize everywhere or nowhere: see [Unicode and hashing](#unicode-and-hashing).
+Then tell the policy, so the history check tries one form instead of three: `$policy = $policy->withHashedForm(HashedForm::Nfc)`. If your users' hashes were made from the password as typed, keep doing that everywhere and use `HashedForm::Typed`. Normalize everywhere or nowhere: see [Unicode and hashing](#unicode-and-hashing).
 
 ### 6. Guard the login form
 
@@ -283,7 +283,7 @@ Every key is optional and keeps its `recommended()` value when missing. Since en
 | `nul_character` | Contains the NUL character (reported alone) | none |
 | `too_long` | More characters than the maximum, or more than 16 bytes per allowed character (reported alone) | `max` |
 | `too_many_bytes` | More bytes than the byte limit, as typed or after NFC (reported alone) | `max` |
-| `too_short` | Fewer visible characters than the minimum (outer spaces, invisible and control characters, and marks with no letter don't count) | `min` |
+| `too_short` | Fewer visible characters than the minimum (outer spaces, invisible and control characters, tatweel, and marks with no letter don't count) | `min` |
 | `blocklisted` | On the blocklist | none |
 | `context_word` | Built from the user's words or the app-wide words | none |
 | `character_run` | Contains `min` or more repeated or sequential characters in a row, with `withCharacterRuns()` | `min` |
@@ -376,7 +376,7 @@ Each `withBlocklist()` call replaces the lists set before, so pass them all in o
 > [!NOTE]
 > No list is bundled yet. Bring your own, and check its licence. Most public lists hold few passwords of 15 characters or more, so add the long, predictable ones your users might try, whole: `111111111111111`, `qwertyqwertyqwerty`, `passwordpassword`. The [breach check](#breach-check-have-i-been-pwned) catches many of them too, when they appear in its data.
 
-**Repeated and sequential passwords** need no file. `PatternBlocklist` holds every password whose folded form is, as a whole, one character repeated (`aaaa`, `7777`, `ممممم`) or printable ASCII rising or falling by one (`abcd`, `4321`, `zyx`), and is compared like any other list, so `ABCD` and `@@@@` are caught too. A letter that folds to two different letters, such as `æ` to `ae`, no longer forms a repeat (`ßßßß` still does, as `ssssssss`); `withCharacterRuns()` reads the password as typed too and catches it:
+**Repeated and sequential passwords** need no file. `PatternBlocklist` holds every password whose folded form is, as a whole, one character repeated (`aaaa`, `7777`, `ممممم`) or printable ASCII rising or falling by one (`abcd`, `4321`, `zyx`), where 0 also follows 9 (`123456789012345`), and is compared like any other list, so `ABCD` and `@@@@` are caught too. A letter that folds to two different letters, such as `æ` to `ae`, no longer forms a repeat (`ßßßß` still does, as `ssssssss`); `withCharacterRuns()` reads the password as typed too and catches it:
 
 ```php
 use CompertMe\PasswordPolicy\Blocklists\PatternBlocklist;
@@ -389,7 +389,7 @@ $policy = $policy->withBlocklist(
 
 It compares the whole password, so `aaaa123` is not on it. It doesn't count as screening on its own: with no other list and no breach check, `check()` still throws `InvalidConfiguration`.
 
-**Runs inside a password** are allowed by default, as NIST asks. `withCharacterRuns()` also rejects a password that contains 4 or more repeated or sequential characters in a row anywhere (`Summer1234!`), with the code `character_run`. Pass a different minimum, 3 at the lowest; at 3, everyday words such as `student` (`stu`) and `first` (`rst`) are rejected. Case and Arabic-Indic digits are folded first, so `ABCD` and `١٢٣٤` count. Keyboard rows such as `qwerty`, repeated groups such as `abcabc`, and other steps such as `2468` are not looked for (at a minimum of 3, `abcabc` is still caught for its `abc`); keep keyboard rows in your common-password list.
+**Runs inside a password** are allowed by default, as NIST asks. `withCharacterRuns()` also rejects a password that contains 4 or more repeated or sequential characters in a row anywhere (`Summer1234!`), with the code `character_run`. Pass a different minimum, 3 at the lowest; at 3, everyday words such as `student` (`stu`) and `first` (`rst`) are rejected. Case and Arabic-Indic digits are folded first, so `ABCD` and `١٢٣٤` count, and 0 follows 9, so `7890` does too. Keyboard rows such as `qwerty`, repeated groups such as `abcabc`, and other steps such as `2468` are not looked for (at a minimum of 3, `abcabc` is still caught for its `abc`); keep keyboard rows in your common-password list.
 
 With `recommendedWithMfa()` (8 characters), season-and-year passwords become possible. If you want to refuse them, generate the entries yourself:
 
@@ -449,7 +449,7 @@ if ($breach->status === BreachCheckStatus::Unavailable) {
 
 ### Unicode and hashing
 
-Lengths are counted in characters after NFC normalization, as NIST asks, so `é` counts as one character whether it was typed as one code point or as `e` plus an accent. Invisible characters (zero-width spaces, direction marks), control characters, marks with no letter to sit on, and spaces at either end don't count toward the minimum, so padding never makes a short password long enough.
+Lengths are counted in characters after NFC normalization, as NIST asks, so `é` counts as one character whether it was typed as one code point or as `e` plus an accent. Invisible characters (zero-width spaces, direction marks), control characters, Arabic tatweel (`ـ`), marks with no letter to sit on, and spaces at either end don't count toward the minimum, so padding a short password with them doesn't make it long enough. A mark typed on a letter does count, so that vocalised Arabic isn't refused.
 
 The blocklist and user words are compared in a looser form, so the spellings people treat as the same are caught:
 

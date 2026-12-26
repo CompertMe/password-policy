@@ -11,7 +11,7 @@ use SensitiveParameter;
 /**
  * Every password that is, as a whole, one character repeated ("aaaa",
  * "ممممم") or a run of printable ASCII rising or falling by one ("abcd",
- * "4321"), worked out instead of read from a file.
+ * "4321", and 0 after 9: "7890"), worked out instead of read from a file.
  *
  * Like any blocklist it compares the whole password: "aaaa123" is not on it.
  * For runs inside a password, see PasswordPolicy::withCharacterRuns().

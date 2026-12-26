@@ -32,8 +32,9 @@
 
 | ID | Title | Area | Status |
 | --- | --- | --- | --- |
-| [P001](P001-password-policy.md) | Password policy | The whole package | Accepted, amended by P002 |
-| [P002](P002-repeated-and-sequential-characters.md) | Repeated and sequential characters | Blocklist and quick rules | Accepted |
+| [P001](P001-password-policy.md) | Password policy | The whole package | Accepted, amended by P002 and P003 |
+| [P002](P002-repeated-and-sequential-characters.md) | Repeated and sequential characters | Blocklist and quick rules | Accepted, amended by P003 |
+| [P003](P003-tatweel-and-digit-rollover.md) | Tatweel in the length, and 0 after 9 in a sequence | Length, blocklist and quick rules | Accepted |
 
 ## Glossary
 
@@ -53,3 +54,4 @@
 | 2026-12-05 | P002 added and accepted: the pattern blocklist and the opt-in run rule. Amends P001 (R1, R22) and replaces the answer to P001-Q5 |
 | 2026-12-05 | P002 sources corrected, approved by CompertMe: S2 no longer names another project's paths, and S3 is dropped. No rule changed |
 | 2026-12-05 | P002-R1 wording corrected, approved by CompertMe: it says the repeat is looked for in the folded form, as P002-R3 already did. No rule changed |
+| 2026-12-26 | P003 added and accepted: tatweel doesn't count toward the minimum, and 0 follows 9 in a sequence. Amends P001 (R5) and P002 (R2) |

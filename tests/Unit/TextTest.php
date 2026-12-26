@@ -133,6 +133,14 @@ it('counts nothing that has no visible form', function (string $text, int $lengt
     'Hangul fillers' => [str_repeat("\u{3164}", 15), 0],
     'tag characters' => ['abc'.str_repeat("\u{E0041}", 12), 3],
     'blank braille pattern' => [str_repeat("\u{2800}", 15), 0],
+    'a word and tatweels' => ['محمد'.str_repeat("\u{0640}", 11), 4],
+    'a word and tatweel presentation forms' => ['محمد'.str_repeat("\u{FE71}\u{FE77}\u{FCF2}", 4), 4],
+    'a word and Arabic marks drawn on a space' => ['محمد'.str_repeat("\u{FE70}\u{FE7E}\u{FC60}", 4), 4],
+    'only marks PCRE may not know' => [str_repeat("\u{1AD0}", 15), 0],
+    'a word and marks on tatweels' => ['محمد'.str_repeat("\u{0640}\u{064E}", 11), 4],
+    'spaces between tatweels' => ["\u{0640}a\u{0640}".str_repeat(' ', 14)."\u{0640}", 1],
+    'spaces before a mark with no letter' => ['a'.str_repeat(' ', 14)."\u{0301}", 1],
+    'letters with a tatweel inside' => ['كلمـة', 4],
     'lone combining marks' => [str_repeat("\u{0301}", 15), 0],
     'control characters' => ['abc'.str_repeat("\x01", 12), 3],
     'an accent on a letter still counts once' => ["e\u{0301}", 1],
@@ -165,4 +173,9 @@ it('trims a megabyte of text without copying it character by character', functio
 
 it('trims every kind of whitespace from both ends only', function () {
     expect(Text::trim(" \t\u{00A0}\u{3000}pass word\n\u{2003}"))->toBe('pass word');
+});
+
+it('measures and trims invalid UTF-8 byte by byte, never as empty text', function () {
+    expect(Text::visibleLength(" \xFFab\xFE "))->toBe(4)
+        ->and(Text::trim(" \xFFab\xFE "))->toBe("\xFFab\xFE");
 });

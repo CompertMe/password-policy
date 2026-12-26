@@ -8,7 +8,8 @@ use SensitiveParameter;
 
 /**
  * Finds runs of characters: one character repeated ("aaaa", any script), or
- * printable ASCII rising or falling by one ("abcd", "4321").
+ * printable ASCII rising or falling by one ("abcd", "4321"), where 0 also
+ * follows 9 ("7890", "2109").
  *
  * The text is also read with ASCII letters upper-cased, since folding
  * lower-cases them: "XYZ[" folds to "xyz[", which is a run only as "XYZ[".
@@ -53,7 +54,11 @@ final class CharacterRuns
         $step = $previous = null;
 
         foreach ($codes as $code) {
-            $delta = $previous === null ? null : $code - $previous;
+            $delta = match ([$previous, $code]) {
+                [0x39, 0x30] => 1,  // "9" then "0": the digits start again
+                [0x30, 0x39] => -1,
+                default => $previous === null ? null : $code - $previous,
+            };
             $sequential = ($delta === 1 || $delta === -1) && self::printable($code) && self::printable($previous);
 
             if ($delta === 0 || $sequential) {

@@ -196,3 +196,46 @@ it('adds the trailing slash to a custom endpoint', function () {
 it('refuses an endpoint that is not https', function () {
     hibpWith(FakeHttpClient::failing(), 'http://api.pwnedpasswords.com/range/');
 })->throws(InvalidConfiguration::class, 'must use https');
+
+it('treats a stream that fails while it is read as unavailable, never as safe', function () {
+    $broken = new class extends \Nyholm\Psr7\Stream
+    {
+        public function __construct()
+        {
+            parent::__construct(fopen('php://memory', 'r+'));
+        }
+
+        public function eof(): bool
+        {
+            return false;
+        }
+
+        public function read($length): string
+        {
+            throw new RuntimeException('Connection reset by peer');
+        }
+    };
+
+    hibpWith(FakeHttpClient::answering((new Response(200))->withBody($broken)))->timesBreached('password');
+})->throws(BreachCheckUnavailable::class, 'could not be read');
+
+it('treats a stream that ends before the size it reports as unavailable', function () {
+    // Valid lines, then EOF, but getSize() promised more: a cut-off answer, not "not breached".
+    $short = new class(OTHER_LINES) extends \Nyholm\Psr7\Stream
+    {
+        public function __construct(string $body)
+        {
+            $resource = fopen('php://memory', 'r+');
+            fwrite($resource, $body);
+            rewind($resource);
+            parent::__construct($resource);
+        }
+
+        public function getSize(): ?int
+        {
+            return parent::getSize() + 100;
+        }
+    };
+
+    hibpWith(FakeHttpClient::answering((new Response(200))->withBody($short)))->timesBreached('password');
+})->throws(BreachCheckUnavailable::class, 'stopped before its end');
