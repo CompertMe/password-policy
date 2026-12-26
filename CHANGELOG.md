@@ -2,9 +2,9 @@
 
 All notable changes to this package are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Violation codes and their params are public API (TDR-006): a change to them is a breaking change.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-26
 
-Both changes refuse a few new passwords that 1.0.1 accepted ([P003](docs/prd/P003-tatweel-and-digit-rollover.md)). Login checks, stored hashes and `blocklistForm()` don't change.
+Both changes refuse a few new passwords that 1.0.1 accepted ([P003](https://github.com/CompertMe/password-policy/blob/v1.1.0/docs/prd/P003-tatweel-and-digit-rollover.md)). Login checks, stored hashes and `blocklistForm()` don't change.
 
 ### Changed
 
@@ -43,5 +43,6 @@ First release. Requirements: [P001](https://github.com/CompertMe/password-policy
 - `fromArray()` for config arrays, strict about unknown keys and types.
 - Your own rules with `withRule()` and `withSlowRule()`.
 
+[1.1.0]: https://github.com/CompertMe/password-policy/releases/tag/v1.1.0
 [1.0.1]: https://github.com/CompertMe/password-policy/releases/tag/v1.0.1
 [1.0.0]: https://github.com/CompertMe/password-policy/releases/tag/v1.0.0
